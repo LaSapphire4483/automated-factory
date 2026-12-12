@@ -31,14 +31,14 @@ export function assign(s, index, from, to, compatible) {
   unit.from = from;
   unit.to = to;
 }
-export function advance(s, accepts, receive, release) {
+export function advance(s, accepts, receive, release, speed = 1) {
   for (const unit of s.fleet) {
     if (unit.from === null) continue;
     const a = s.map[unit.from],
       b = s.map[unit.to];
     if (unit.cargo === null) {
       if (unit.position > 0) {
-        unit.position--;
+        unit.position = Math.max(0, unit.position - speed);
         continue;
       }
       if (a.out === null || a.p < 1 || !accepts(b, a.out)) continue;
@@ -46,7 +46,7 @@ export function advance(s, accepts, receive, release) {
       release(a);
     } else {
       const end = travelTime(unit, s.map);
-      unit.position = Math.min(end, unit.position + 1);
+      unit.position = Math.min(end, unit.position + speed);
       if (unit.position === end && accepts(b, unit.cargo)) {
         receive(b, unit.cargo, b.d);
         unit.cargo = null;
@@ -77,7 +77,8 @@ export function validateFleet(s) {
     if (
       !aircraft.includes(u.kind) ||
       --remaining[u.kind] < 0 ||
-      !valid(u.position) ||
+      !Number.isFinite(u.position) ||
+      u.position < 0 ||
       !valid(u.delivered) ||
       (u.cargo !== null && (!valid(u.cargo) || u.cargo >= s.made.length))
     )

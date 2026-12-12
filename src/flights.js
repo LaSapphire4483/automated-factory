@@ -1,3 +1,4 @@
+import { transportFactor } from "./development.js";
 import * as T from "three";
 import { part, group, batch, arrow, navy, gold, teal, snow } from "./models";
 import { moving } from "./backdrop";
@@ -61,6 +62,7 @@ export function flights(scene, goods) {
     return { root, body, payload, route: path(a, b), rotors };
   }
   return (s, time, frac) => {
+    frac *= transportFactor(s);
     const active = new Set();
     for (const [n, u] of s.fleet.entries()) {
       if (u.from === null) continue;

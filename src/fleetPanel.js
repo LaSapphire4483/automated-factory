@@ -1,3 +1,4 @@
+import { transportFactor } from "./development.js";
 import { aircraft, recall, travelTime } from "./fleet";
 import { names, goods } from "./game";
 
@@ -28,7 +29,7 @@ export function fleetPanel(article, g, img, start, focus) {
    ${s.fleet.map(card).join("")}
    <div class="fleetHead">从组装厂补充运力</div>
    <p>选择留用，下一台成品将入队，不再出售。每次留用一台。</p>
-   ${aircraft.map((k) => `<div class="crew stock">${icon(k)}<div><b>${goods[k]}</b><small>${k === 19 ? "控制器 + 相机 · 6 格/秒" : "相机 + 电机 · 4 格/秒"}</small></div><button data-reserve="${k}" class="${s.reserve.includes(k) ? "reserved" : ""}">${s.reserve.includes(k) ? "取消留用" : "留用一台"}</button></div>`).join("")}`;
+   ${aircraft.map((k) => `<div class="crew stock">${icon(k)}<div><b>${goods[k]}</b><small>${(k === 19 ? "控制器 + 相机" : "相机 + 电机") + " · " + Number(((k === 19 ? 6 : 4) * transportFactor(s)).toFixed(1)) + " 格/秒"}</small></div><button data-reserve="${k}" class="${s.reserve.includes(k) ? "reserved" : ""}">${s.reserve.includes(k) ? "取消留用" : "留用一台"}</button></div>`).join("")}`;
     article.querySelector("#showRoutes").onchange = (e) =>
       (s.showRoutes = e.target.checked);
     for (const b of article.querySelectorAll("[data-send]"))

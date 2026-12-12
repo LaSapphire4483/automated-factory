@@ -6,7 +6,17 @@ import {
   validateFleet,
   aircraft,
 } from "./fleet.js";
-import { terrain, dirs, key, land } from "./terrain.js";
+import {
+  development,
+  validateDevelopment,
+  invest,
+  reinvest,
+  capacity,
+  transportFactor,
+  factoryRegion,
+  sides,
+} from "./development.js";
+import { dirs, key, land } from "./terrain.js";
 export { bounds, deposits } from "./terrain.js";
 const names = [
   "采矿机",
@@ -95,6 +105,7 @@ function fresh(seed = 0, layout = seed === 0 ? 3 : 5) {
   return {
     seed,
     layout,
+    development: development(),
     cash: 1000,
     xp: 0,
     level: 0,
@@ -119,9 +130,16 @@ export function requirement(s) {
   return "";
 }
 function game(initial = fresh()) {
-  const s = initial,
-    region = terrain(s.seed, s.layout),
-    { land } = region;
+  const s = initial;
+  let region = factoryRegion(s.seed, s.layout, s.development);
+  const land = (x, z) => region.land(x, z);
+  const canReceive = (m, i) => accepts(m, i, capacity(s));
+  function purchase(id) {
+    const err = invest(s, id);
+    if (err) return err;
+    if (sides.includes(id))
+      region = factoryRegion(s.seed, s.layout, s.development);
+  }
   function build(x, z, k, d) {
     let id = key(x, z),
       r = land(x, z);
@@ -228,15 +246,17 @@ function game(initial = fresh()) {
         b.from = d;
       } else b.bag.push(i);
     }
+    const before = s.cash;
     s.t++;
     let all = Object.values(s.map),
-      speed = s.level === 3 ? 1.5 : 1;
+      speed = s.level === 3 ? 1.5 : 1,
+      transport = transportFactor(s);
     for (let m of all) {
       let { k } = m;
       if (k === 3) continue;
       if (k === 1 || k === 6) {
         if (m.out !== null && m.p < 1) {
-          m.p = Math.min(1, m.p + speed / 8);
+          m.p += (speed * transport) / 8;
           m.busy++;
         }
         continue;
@@ -257,7 +277,7 @@ function game(initial = fresh()) {
       if (m.k === 5) enlist(m);
     }
     // Only items ready at the start of dispatch can cross a tile this tick.
-    advance(s, accepts, receive, release);
+    advance(s, canReceive, receive, release, transport);
     let ready = all.filter((m) => m.out !== null && m.p >= 1);
     for (let a = 0; a < ready.length; a++) {
       let m = ready[(a + s.t) % ready.length],
@@ -267,15 +287,31 @@ function game(initial = fresh()) {
           d = (m.d + [0, 1, 3][side]) % 4;
         let [dx, dz] = dirs[d],
           b = s.map[key(m.x + dx, m.z + dz)];
-        if (!b || !accepts(b, i)) continue;
+        if (!b || !canReceive(b, i)) continue;
         receive(b, i, d);
+        // Keep fractional progress across consecutive belts so even small
+        // speed upgrades shorten long routes. Blocked belts never bank time.
+        if ((b.k === 1 || b.k === 6) && transport > 1) b.p = m.p - 1;
         if (m.k === 6) m.turn = (side + 1) % 3;
         release(m);
         break;
       }
     }
+    for (const m of ready) if (m.p > 1) m.p = 1;
+    if (s.cash > before) reinvest(s);
   }
-  return { s, build, study, tick, region, route, reserve };
+  return {
+    s,
+    build,
+    study,
+    tick,
+    get region() {
+      return region;
+    },
+    route,
+    reserve,
+    purchase,
+  };
 }
 export {
   names,
@@ -320,7 +356,8 @@ function read(raw) {
     throw Error("存档格式错误");
   if (v.seed === undefined) v.seed = 0;
   if (v.layout === undefined) v.layout = 3;
-  const { land } = terrain(v.seed, v.layout);
+  validateDevelopment(v);
+  const { land } = factoryRegion(v.seed, v.layout, v.development);
   for (let [id, m] of Object.entries(v.map)) {
     if (
       !Number.isSafeInteger(m.x) ||
@@ -332,7 +369,7 @@ function read(raw) {
       unlock[m.k] > v.level ||
       m.born > v.t ||
       m.busy > v.t - m.born ||
-      m.bag?.length > goods.length * 3 ||
+      m.bag?.length > goods.length * capacity(v) ||
       (!m.k && land(m.x, m.z) < 0) ||
       !nat(m.d) ||
       m.d > 3 ||
@@ -344,7 +381,7 @@ function read(raw) {
       !m.bag.every(
         (i) =>
           recipes.some(([k, need]) => k === m.k && need.includes(i)) &&
-          m.bag.filter((j) => j === i).length <= 3,
+          m.bag.filter((j) => j === i).length <= capacity(v),
       ) ||
       (m.out !== null &&
         m.k !== 1 &&
@@ -379,10 +416,10 @@ function recipe(m) {
       ),
   );
 }
-function accepts(m, i) {
+function accepts(m, i, limit = 3) {
   if (m.k === 3) return true;
   if (m.k === 1 || m.k === 6) return m.out === null;
-  if (m.bag.filter((j) => i === j).length >= 3) return false;
+  if (m.bag.filter((j) => i === j).length >= limit) return false;
   return compatible(m, i);
 }
 function compatible(m, i) {
