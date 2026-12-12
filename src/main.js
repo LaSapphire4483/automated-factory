@@ -1,9 +1,11 @@
+import { fleetPanel } from "./fleetPanel";
 import { mapPicker } from "./mapPicker";
 import { randomSeed, ores } from "./terrain";
 import "./style.css";
 import {
   createElement,
   Dices,
+  Bot,
   Map as MapIcon,
   FlaskConical,
   Mountain,
@@ -48,6 +50,7 @@ import {
 import { world } from "./world";
 const icons = {
   Dices,
+  Bot,
   Map: MapIcon,
   FlaskConical,
   Mountain,
@@ -81,6 +84,7 @@ const prefix = "sunnybay-v1-";
 let g = game(fresh(randomSeed())),
   s = g.s,
   tool = -1,
+  dispatch = null,
   dir = 0,
   speed = 1,
   lastSpeed = 1,
@@ -229,6 +233,7 @@ function dock() {
 }
 function choose(k) {
   if (unlock[k] > s.level) return page("科技");
+  dispatch = null;
   tool = k;
   selected = null;
   hover = null;
@@ -288,13 +293,19 @@ function replace(state) {
 function inspect() {
   const el = $("#inspect"),
     m = selected && s.map[key(...selected)];
+  if (dispatch) {
+    el.hidden = true;
+    return;
+  }
   el.hidden = !m;
   if (!m) return;
   const status =
     m.k === 3
       ? "自动出售"
       : m.out !== null && m.p >= 1
-        ? "出口堵塞"
+        ? s.fleet.some((u) => u.from === key(m.x, m.z))
+          ? "等待取货"
+          : "出口堵塞"
         : m.k === 0 || recipe(m) || m.out !== null
           ? "运行中"
           : "等待来料";
@@ -375,7 +386,7 @@ function hud() {
     title = "第一条生产线";
     steps = [
       ["在矿床上放置采矿机", has(0)],
-      ["沿出口铺设传送带", has(1)],
+      ["铺传送带或派机器人", has(1) || s.fleet.some((u) => u.from !== null)],
       ["连接发货站，出售货物", false],
     ];
   } else if (!s.level) {
@@ -442,10 +453,38 @@ function hud() {
 }
 $("#fold").onclick = () => $("#mission").classList.toggle("folded");
 if (innerWidth < 680 || innerHeight < 520) $("#fold").click();
+function dispatchHint() {
+  const info = dispatch.from === null ? "① 点选取货设备" : "② 点选收货设备";
+  $("#hint").innerHTML =
+    svg("Bot") +
+    " #" +
+    (dispatch.index + 1) +
+    " · " +
+    info +
+    '<button id="cancel">取消</button>';
+  $("#cancel").onclick = () => choose(-1);
+  canvas.style.cursor = "crosshair";
+}
 function page(name) {
   $(".heading b").textContent = name;
   dialog.scrollTop = 0;
-  if (name === "矿区") {
+  if (name === "运输") {
+    choose(-1);
+    fleetPanel(
+      article,
+      g,
+      img,
+      (index) => {
+        dialog.close();
+        dispatch = { index, from: null };
+        dispatchHint();
+      },
+      (m) => {
+        dialog.close();
+        camera(() => view.focus(m.x, m.z));
+      },
+    );
+  } else if (name === "矿区") {
     const sources = g.region.deposits;
     article.innerHTML =
       "<p>选择矿区跳转到对应位置。每个矿格都可以独立放一台采矿机。</p>" +
@@ -613,10 +652,10 @@ function page(name) {
             " 秒</small></span></div>",
         )
         .join("") +
-      "<br><b>物流与操作</b><p>分流器依次尝试前、右、左。出口堵塞时检查方向、配方和下游库存。拆除返还全款，清空机内货物。</p><p>空手点设备查看或旋转。1–8 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，M 查看全岛，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
+      "<br><b>机器人运输</b><p>开局配有一台巡检机器人。点「运输」派单，依次点击取货设备和收货设备。机器人可跨越建筑，优先取走已完成的货物。返程时普通出口照常运行。要扩充机队，请在运输面板选择留用，组装厂下一台机器人或无人机会自动入队。拆除航线端点会召回机组，机上货物将在下次派单时送出。</p><b>物流与操作</b><p>分流器依次尝试前、右、左。出口堵塞时检查方向、配方和下游库存。拆除返还全款，清空机内货物。</p><p>空手点设备查看或旋转。1–8 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，M 查看全岛，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
   } else {
     article.innerHTML =
-      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">v0.4 · 种子 ' +
+      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">v0.5 · 种子 ' +
       s.seed +
       '<button class="danger" id="reset">原岛重开</button></div>';
     $("#save").onclick = () => {
@@ -666,6 +705,12 @@ function page(name) {
   dialog.showModal();
 }
 $$("[data-page]").forEach((b) => (b.onclick = () => page(b.dataset.page)));
+dialog.addEventListener("close", () => {
+  if ($(".heading b").textContent === "运输") {
+    save("auto");
+    hud();
+  }
+});
 $("#close").onclick = () => dialog.close();
 dialog.onclick = (e) => {
   const b = dialog.getBoundingClientRect();
@@ -701,7 +746,7 @@ $("#rotate").onclick = () => camera(() => view.spin(Math.PI / 4));
 $("#plus").onclick = () => camera(() => view.zoom(0.8));
 $("#minus").onclick = () => camera(() => view.zoom(1.25));
 window.addEventListener("resize", () => {
-  if (!selected) choose(tool);
+  if (!selected && !dispatch) choose(tool);
   if (innerWidth < 680) $("#mission").classList.add("folded");
   labels();
 });
@@ -713,7 +758,7 @@ window.addEventListener("keydown", (e) => {
     setSpeed(speed ? 0 : lastSpeed);
   }
   if (k === "escape") choose(-1);
-  if (k === "r") {
+  if (k === "r" && !dispatch) {
     if (selected) $("#redirect")?.click();
     else $("#turn")?.click();
   }
@@ -740,6 +785,24 @@ function tile(e) {
   return view.pick(e.clientX, e.clientY, tool === -1 || tool === names.length);
 }
 function place(at) {
+  if (dispatch) {
+    const id = key(...at),
+      m = s.map[id];
+    if (!m) return toast("请选择已建造的设备");
+    if (dispatch.from === null) {
+      if (m.k === 3) return toast("发货站只能收货");
+      dispatch.from = id;
+      selected = at;
+      dispatchHint();
+    } else {
+      const error = g.route(dispatch.index, dispatch.from, id);
+      if (error) return toast(error);
+      choose(-1);
+      toast("航线已启用 · 自动往返运输");
+      save("auto");
+    }
+    return;
+  }
   if (tool === -1) {
     selected = s.map[key(...at)] ? at : null;
     labels();
@@ -843,6 +906,7 @@ function frame(now) {
     if (elapsed >= 1) {
       while (elapsed >= 1) {
         const count = total();
+        const previousFleet = s.fleet.length;
         g.tick((m, amount) => {
           if ($("#markers").getElementsByClassName("profit").length >= 8)
             return;
@@ -855,6 +919,8 @@ function frame(now) {
           $("#markers").append(tag);
           setTimeout(() => tag.remove(), 1150);
         });
+        if (s.fleet.length > previousFleet)
+          toast("新运力已入队 · 点击运输派单");
         for (let i = count; i < total(); i++) history.push(s.t);
         while (history.length && history[0] <= s.t - 600) history.shift();
         elapsed--;

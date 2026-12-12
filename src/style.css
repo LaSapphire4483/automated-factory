@@ -905,3 +905,88 @@ nav [data-page="矿区"] svg {
     padding: 6px;
   }
 }
+nav [data-page="运输"] svg {
+  color: #008e83;
+  fill: #bbf6e9;
+}
+.flight {
+  background: #f2f8f9;
+  padding: 12px;
+  border-radius: 16px;
+  margin: 8px 0;
+}
+.crew,
+.legs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.crew img {
+  width: 46px;
+}
+.crew button {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 9px;
+}
+.crew small {
+  display: block;
+  font-size: 12px;
+  color: #537487;
+  margin-top: 4px;
+}
+.stock {
+  margin: 10px 0;
+}
+.legs {
+  margin-top: 10px;
+  justify-content: center;
+  color: #048e7b;
+}
+.legs button {
+  font-size: 12px;
+  background: white;
+  padding: 7px;
+}
+.fleetHead {
+  font-weight: bold;
+  margin-top: 18px;
+}
+.reserved {
+  color: #975a21;
+  background: #ffefd7;
+}
+@media (min-height: 601px) and (max-height: 715px) {
+  nav {
+    gap: 4px;
+  }
+  nav button {
+    height: 49px;
+  }
+}
+@media (max-width: 680px) {
+  .crew img {
+    width: 32px;
+  }
+  .crew b {
+    font-size: 13px;
+  }
+  .crew small {
+    font-size: 11px;
+  }
+}
+.fleetHead label {
+  float: right;
+  color: #0b786b;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.fleetHead input {
+  accent-color: var(--green);
+  width: 16px;
+  height: 16px;
+}

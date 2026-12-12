@@ -1,3 +1,4 @@
+import { flights } from "./flights";
 import { backdrop, moving } from "./backdrop";
 import * as T from "three";
 import { dirs, key, names, recipe, goods as products, bounds } from "./game";
@@ -36,6 +37,7 @@ export function world(canvas, regionMap) {
     plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
   const models = new Map(),
     goods = Array.from({ length: products.length }, (_, i) => cargo(i));
+  const drawFlights = flights(scene, goods);
   const machines = Array.from({ length: names.length }, (_, i) => machine(i).g);
   const thumbnails = [];
   const studio = new T.Scene();
@@ -326,6 +328,7 @@ export function world(canvas, regionMap) {
         load.rotation.y = time;
       }
     }
+    drawFlights(s, time, frac);
     cache.draw();
   }
   return {
