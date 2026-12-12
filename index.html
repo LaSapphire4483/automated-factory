@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>晴湾工厂 · Sunny Bay</title>
+<link rel="icon" href="./logo.svg">
+</head>
+<body>
+<canvas id="bay"></canvas>
+<div id="markers"></div>
+<header>
+<div class="brand panel"><img src="./logo.svg" alt=""><div>晴湾工厂<small>SUNNY BAY</small></div></div>
+<div class="wallet panel">
+<span title="可用资金"><i class="coin">S</i><strong id="money"></strong></span>
+<span title="研究点"><b class="flask" data-icon="FlaskConical"></b><strong id="points"></strong></span>
+<span title="近一分钟每分钟出货数"><b class="box" data-icon="PackageCheck"></b><strong id="rate"></strong><small>/分</small></span>
+</div>
+<div class="speeds panel">
+<button data-speed="0" title="暂停 (空格)" data-icon="Pause"></button>
+<button data-speed="1" class="active" title="正常速度"><i data-icon="Play"></i>1×</button>
+<button data-speed="2" title="两倍速">2×</button>
+<button data-speed="4" title="四倍速">4×</button>
+</div>
+<button class="panel square" data-page="设置" title="存档与设置" data-icon="Settings"></button>
+</header>
+<aside id="mission" class="panel">
+<button id="fold"><span data-icon="Flag"></span><b id="taskname"></b><i data-icon="ChevronUp"></i></button>
+<div id="steps"></div>
+</aside>
+<nav>
+<button class="panel" data-page="科技"><i data-icon="FlaskConical"></i>科技</button>
+<button class="panel" data-page="统计"><i data-icon="ChartNoAxesCombined"></i>统计</button>
+<button class="panel" data-page="手册"><i data-icon="BookOpen"></i>手册</button>
+</nav>
+<div id="views" class="panel">
+<button id="home" title="重置视角 (H)" data-icon="LocateFixed"></button>
+<button id="rotate" title="旋转视角 (Q / E)" data-icon="RotateCw"></button>
+<button id="plus" title="拉近" data-icon="Plus"></button>
+<button id="minus" title="拉远" data-icon="Minus"></button>
+</div>
+<div id="inspect" class="panel" hidden></div>
+<footer>
+<div id="hint"></div>
+<section class="panel" id="tools"></section>
+</footer>
+<div id="toast" hidden></div>
+<dialog>
+<div class="heading"><b></b><button id="close" data-icon="X" title="关闭"></button></div>
+<article></article>
+</dialog>
+<script type="module" src="./src/main.js"></script>
+</body></html>
