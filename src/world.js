@@ -1,3 +1,4 @@
+import { footprintShadow } from "./finish";
 import { flights } from "./flights";
 import { backdrop, moving } from "./backdrop";
 import * as T from "three";
@@ -22,6 +23,9 @@ function lights(scene) {
   sun.shadow.normalBias = 0.025;
   sun.shadow.radius = 2.1;
   scene.add(sun);
+  const fill = new T.DirectionalLight(0xd8ebff, 0.84);
+  fill.position.set(4, 3, 5);
+  scene.add(fill);
   scene.children.filter((o) => o.isLight).forEach((o) => o.layers.enableAll());
 }
 export function world(canvas, regionMap) {
@@ -179,10 +183,30 @@ export function world(canvas, regionMap) {
       update();
     }
   }
+  let quality = 1;
+  try {
+    const saved = localStorage.getItem("sunnybay-quality");
+    if (["0", "1", "2"].includes(saved)) quality = Number(saved);
+  } catch {}
+  function setQuality(value) {
+    quality = value;
+    try {
+      localStorage.setItem("sunnybay-quality", String(value));
+    } catch {}
+    resize();
+  }
   function resize() {
     width = innerWidth;
     height = innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, software ? 1 : 1.7));
+    const scale = [
+      1,
+      software ? 1 : Math.min(1.8, Math.max(1.25, devicePixelRatio)),
+      2,
+    ][quality];
+    const limit = [1.5, 3.3, 5.4][quality] * 1e6;
+    renderer.setPixelRatio(
+      Math.min(scale, Math.sqrt(limit / (width * height))),
+    );
     renderer.setSize(width, height, false);
     if (!span) home();
     else update();
@@ -227,6 +251,20 @@ export function world(canvas, regionMap) {
     pitch = T.MathUtils.clamp(pitch + y, 0.39, 1.46);
     update();
   }
+  const mist = document.createElement("canvas");
+  mist.width = mist.height = 64;
+  const ctx = mist.getContext("2d");
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 31);
+  gradient.addColorStop(0, "#ffffffb8");
+  gradient.addColorStop(0.5, "#ffffff60");
+  gradient.addColorStop(1, "#ffffff00");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  const vapour = new T.SpriteMaterial({
+    map: new T.CanvasTexture(mist),
+    depthWrite: false,
+    opacity: 0.69,
+  });
   function sync(s) {
     for (const [id, { g, m, load }] of models)
       if (m !== s.map[id]) {
@@ -237,11 +275,14 @@ export function world(canvas, regionMap) {
     for (const [id, m] of Object.entries(s.map)) {
       if (!models.has(id)) {
         const model = machine(m.k);
+        model.g.add(footprintShadow(m.k));
         moving(model.rotor);
         if (m.k === 2) {
           model.steam = group(model.g, -0.18, 1.28, 0);
-          for (let i = 0; i < 4; i++)
-            part(model.steam, 0xffffff, 0, 0, 0, 0.1, 0.1, 0.1, "rock");
+          for (let i = 0; i < 8; i++) {
+            const puff = new T.Sprite(vapour);
+            model.steam.add(puff);
+          }
           moving(model.steam);
         }
         model.g.position.set(m.x, 0, m.z);
@@ -300,9 +341,13 @@ export function world(canvas, regionMap) {
       if (steam) {
         steam.visible = !!recipe(m) && m.out === null;
         steam.children.forEach((p, i) => {
-          const f = (time * 0.83 + i * 0.25) % 1;
-          p.position.set(0.26 * f * f, 0.78 * f, i % 2 ? 0.18 : -0.18);
-          p.scale.setScalar(0.14 * Math.sin(Math.PI * f));
+          const f = (time * 0.73 + i * 0.125) % 1;
+          p.position.set(
+            0.37 * f * f,
+            0.05 + 0.86 * f,
+            (i % 2 ? 0.18 : -0.18) + 0.058 * Math.sin(7 * f + i),
+          );
+          p.scale.setScalar((0.28 + 0.36 * f) * Math.sin(Math.PI * f));
         });
       }
       if ((m.k === 0 || (m.k === 7 && recipe(m))) && m.out === null)
@@ -330,10 +375,14 @@ export function world(canvas, regionMap) {
       }
     }
     drawFlights(s, time, frac);
-    cache.draw();
+    cache.draw(quality);
   }
   return {
     thumbnails,
+    setQuality,
+    get quality() {
+      return quality;
+    },
     switchIsland,
     pick,
     screen,

@@ -1,6 +1,6 @@
 import * as T from "three";
-import { key } from "./terrain";
-import { moving } from "./backdrop";
+import { key } from "./terrain.js";
+import { moving } from "./backdrop.js";
 
 // Seamless, mipmapped noise. Channels have different frequencies so that
 // large patches of ground cover survive zooming out while fine grain fades.

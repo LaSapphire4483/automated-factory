@@ -50,6 +50,20 @@ try {
     console.log(name, Date.now() - start);
   };
   await click('[data-speed="0"]');
+  if (process.env.FULL) {
+    await click('[data-page="设置"]');
+    await click('[data-quality="0"]');
+    assert.equal(
+      await page.getAttribute('[data-quality="0"]', "aria-pressed"),
+      "true",
+    );
+    await click('[data-quality="2"]');
+    await click("#close");
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("sunnybay-quality")),
+      "2",
+    );
+  }
   await shot("works");
   await page.mouse.move(624, 382);
   await page.mouse.wheel(0, -610);
@@ -60,6 +74,9 @@ try {
   await click('[data-zone="all"]');
   await shot("island");
   if (process.env.FULL) {
+    await click("#home");
+    await click("#rotate");
+    await shot("turned");
     await click("#home");
     await page.setViewportSize({ width: 390, height: 800 });
     await shot("mobile");

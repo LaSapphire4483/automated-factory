@@ -1,4 +1,9 @@
-import { crown, outcrop, naturalFinish } from "./nature";
+import {
+  mergeGeometries,
+  mergeVertices,
+} from "three/addons/utils/BufferGeometryUtils.js";
+import { steel, alloy, glass, rubber, signal, hot, finish } from "./finish.js";
+import { crown, outcrop, naturalFinish } from "./nature.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
@@ -10,14 +15,24 @@ export const navy = 0x344860,
   gold = 0xffc537,
   teal = 0x16b8a2;
 function shape(type) {
+  if (!geometries.has(type) && type === "shrub")
+    geometries.set(type, crown(false, true));
+  if (!geometries.has(type) && type === "fastener")
+    geometries.set(type, new T.CylinderGeometry(0.5, 0.5, 1, 10));
+  if (!geometries.has(type) && type === "trim")
+    geometries.set(type, new RoundedBoxGeometry(1, 1, 1, 1, 0.115));
   if (!geometries.has(type) && ["pine", "crown"].includes(type))
     geometries.set(type, crown(type === "pine"));
   if (!geometries.has(type) && ["stone", "quartz"].includes(type))
     geometries.set(type, outcrop(type === "quartz"));
+  if (type === "sphere" && !geometries.has(type))
+    geometries.set(type, new T.SphereGeometry(0.5, 16, 10));
+  if (type === "ring" && !geometries.has(type))
+    geometries.set(type, new T.TorusGeometry(0.405, 0.091, 10, 24));
   if (!geometries.has(type)) {
     const g =
       type === "soft"
-        ? new RoundedBoxGeometry(1, 1, 1, 1, 0.12)
+        ? new RoundedBoxGeometry(1, 1, 1, 2, 0.115)
         : type === "rock"
           ? new T.DodecahedronGeometry(0.55)
           : type === "gem"
@@ -25,9 +40,9 @@ function shape(type) {
             : type === "cone"
               ? new T.CylinderGeometry(0.03, 0.5, 1, 9)
               : type === "taper"
-                ? new T.CylinderGeometry(0.34, 0.5, 1, 12)
+                ? new T.CylinderGeometry(0.34, 0.5, 1, 24)
                 : type === "round"
-                  ? new T.CylinderGeometry(0.5, 0.5, 1, 16)
+                  ? new T.CylinderGeometry(0.5, 0.5, 1, 24)
                   : new T.BoxGeometry();
     geometries.set(type, g);
   }
@@ -40,8 +55,9 @@ export function group(parent, x = 0, y = 0, z = 0) {
   return g;
 }
 export function part(parent, color, x, y, z, w, h, d, type = "box") {
-  if (!paints.has(color))
-    paints.set(color, new T.MeshLambertMaterial({ color, flatShading: true }));
+  if (!paints.has(color)) paints.set(color, finish(color));
+  if (type === "round" && w <= 0.12) type = "fastener";
+  if (type === "soft" && Math.min(w, h, d) < 0.09) type = "trim";
   const obj = new T.Mesh(shape(type), paints.get(color));
   obj.position.set(x, y, z);
   obj.scale.set(w, h, d);
@@ -101,7 +117,189 @@ export function arrow(g, y = 0.2, x = 0.32, c = snow) {
   for (let i of [-1, 1])
     part(g, c, x, y, i * 0.065, 0.19, 0.028, 0.06).rotation.y = i * 0.73;
 }
+// Recessed fasteners, cooling slots and distinct working heads keep machines
+// recognizable even when the camera is close to the production line.
+function fittings(g, k, rotor, color) {
+  const box = (...a) => part(g, ...a);
+  const drum = (c, x, y, z, w, h) => box(c, x, y, z, w, h, w, "round");
+  const belt = k === 1 || k === 6;
+  if (belt) {
+    for (const side of [-1, 1]) {
+      for (const x of [-0.41, 0, 0.41]) {
+        box(alloy, x, 0.135, side * 0.364, 0.105, 0.11, 0.043, "soft");
+        drum(steel, x, 0.139, side * 0.392, 0.067, 0.026).rotation.x =
+          Math.PI / 2;
+      }
+    }
+    return;
+  }
+  for (const j of [-1, 1]) {
+    box(steel, 0, 0.165, 0.45 * j, 0.83, 0.035, 0.03);
+    box(rubber, 0, 0.08, 0.465 * j, 0.53, 0.06, 0.019);
+    for (const d of [-1, 1]) {
+      drum(alloy, d * 0.414, 0.194, 0.405 * j, 0.083, 0.052);
+      drum(steel, d * 0.414, 0.225, 0.405 * j, 0.052, 0.019);
+    }
+    for (let n = 0; n < 4; n++)
+      box(alloy, 0.199 + n * 0.039, 0.404, 0.391 * j, 0.019, 0.15, 0.017);
+    box(signal, 0.081, 0.407, 0.407 * j, 0.039, 0.042, 0.02, "soft");
+    box(steel, -0.245, 0.403, 0.413 * j, 0.019, 0.105, 0.018);
+    box(steel, -0.03, 0.403, 0.413 * j, 0.015, 0.105, 0.018);
+    box(alloy, 0.43, 0.313, 0.215 * j, 0.043, 0.226, 0.035);
+    drum(steel, 0.369, 0.32, 0.16 * j, 0.044, 0.052);
+  }
+  box(rubber, -0.423, 0.391, 0, 0.024, 0.188, 0.56);
+  for (let i = -2; i <= 2; i++)
+    box(alloy, -0.445, 0.39 + i * 0.036, 0, 0.029, 0.016, 0.52);
+  box(steel, 0.426, 0.21, 0, 0.067, 0.046, 0.41);
+  if (k === 0) {
+    box(alloy, 0, 0.57, 0, 0.59, 0.055, 0.59, "soft");
+    for (const j of [-1, 1]) {
+      drum(steel, 0.116, 0.8, 0.318 * j, 0.066, 0.46);
+      drum(alloy, 0.116, 0.665, 0.318 * j, 0.112, 0.18);
+      box(rubber, -0.16, 0.714, 0.368 * j, 0.12, 0.208, 0.018);
+      for (let i = 0; i < 3; i++)
+        box(
+          gold,
+          -0.16,
+          0.65 + i * 0.065,
+          0.382 * j,
+          0.116,
+          0.033,
+          0.016,
+        ).rotation.z = 0.38;
+    }
+    drum(rubber, -0.083, 1.189, 0, 0.376, 0.042);
+    drum(alloy, -0.083, 1.22, 0, 0.32, 0.03);
+    for (let j = -2; j <= 2; j++)
+      box(
+        rubber,
+        -0.083,
+        1.239,
+        0.055 * j,
+        0.278 - 0.027 * Math.abs(j),
+        0.019,
+        0.026,
+      );
+    for (let j of [-1, 1])
+      box(steel, -0.112, 1.19, j * 0.286, 0.379, 0.022, 0.045);
+    for (let i = 0; i < 4; i++)
+      part(
+        rotor,
+        steel,
+        0.13,
+        0.6 + i * 0.09,
+        0,
+        0.178,
+        0.071,
+        0.084,
+        "soft",
+      ).rotation.y = i * 0.4;
+  } else if (k === 2) {
+    for (const j of [-1, 1]) {
+      const z = j * 0.18;
+      for (const y of [0.777, 0.936, 1.158])
+        drum(steel, -0.18, y, z, 0.29 - (y - 0.77) * 0.095, 0.032);
+      drum(rubber, -0.18, 1.29, z, 0.202, 0.021);
+      drum(hot, -0.18, 1.306, z, 0.13, 0.014);
+      box(alloy, 0, 0.647, 0.423 * j, 0.51, 0.117, 0.02, "soft");
+      for (let i = -2; i <= 2; i++)
+        box(hot, i * 0.089, 0.646, 0.437 * j, 0.046, 0.071, 0.014);
+    }
+    box(rubber, 0.174, 0.742, 0, 0.257, 0.042, 0.633, "soft");
+    for (let j = -3; j <= 3; j++)
+      box(steel, 0.174, 0.774, 0.081 * j, 0.214, 0.035, 0.036);
+  } else if (k === 3) {
+    for (const j of [-1, 1]) {
+      box(steel, 0, 0.706, 0.418 * j, 0.873, 0.041, 0.038);
+      for (let i = -3; i <= 3; i++)
+        box(rubber, i * 0.092, 0.62, 0.465 * j, 0.064, 0.105, 0.011);
+    }
+    box(alloy, -0.13, 0.985, 0.016, 0.32, 0.077, 0.315, "soft");
+    box(0xce9156, -0.13, 1.114, 0.016, 0.292, 0.22, 0.292, "soft");
+    box(snow, -0.13, 1.115, 0.016, 0.068, 0.223, 0.302);
+    box(0xa77045, -0.13, 1.115, 0.016, 0.302, 0.224, 0.044);
+  } else if (k === 7) {
+    drum(alloy, -0.33, 1.274, -0.3, 0.208, 0.117);
+    drum(steel, -0.33, 1.34, -0.3, 0.156, 0.026);
+    drum(signal, 0, 1.015, 0, 0.071, 0.042);
+    for (let i = 0; i < 5; i++)
+      box(steel, -0.38, 0.764 + i * 0.073, -0.3, 0.038, 0.025, 0.149);
+  } else {
+    for (const j of [-1, 1]) {
+      drum(steel, 0.151, 0.861, 0.309 * j, 0.067, 0.405);
+      drum(alloy, 0.151, 0.738, 0.309 * j, 0.105, 0.147);
+      box(rubber, -0.08, 1.11, 0.402 * j, 0.56, 0.097, 0.019);
+      for (let i = -2; i <= 2; i++)
+        box(
+          k === 4 ? gold : steel,
+          i * 0.097 - 0.078,
+          1.11,
+          0.414 * j,
+          0.053,
+          0.099,
+          0.013,
+        ).rotation.z = -0.43;
+      for (const dx of [-0.34, 0.18])
+        drum(steel, dx, 1.21, 0.331 * j, 0.062, 0.041);
+      box(alloy, -0.25, 0.922, 0.3 * j, 0.153, 0.074, 0.147);
+    }
+    drum(steel, -0.08, 1.29, 0, 0.36, 0.038);
+    drum(rubber, -0.08, 1.32, 0, 0.285, 0.037);
+    if (k === 4) {
+      drum(alloy, -0.08, 1.362, 0, 0.215, 0.077);
+      drum(steel, -0.08, 1.413, 0, 0.139, 0.029);
+    } else {
+      for (let i = 0; i < 4; i++)
+        box(alloy, -0.08, 1.347, 0, 0.269, 0.022, 0.038).rotation.y =
+          (i * Math.PI) / 4;
+      drum(signal, -0.08, 1.371, 0, 0.078, 0.026);
+      for (const j of [-1, 1]) {
+        box(color, -0.34, 0.937, 0.358 * j, 0.139, 0.56, 0.132, "soft");
+        box(steel, -0.34, 1.257, 0.358 * j, 0.121, 0.096, 0.133);
+      }
+    }
+  }
+}
+
+// Merge fixed parts once per building type and finish. Rail switches and
+// moving parts keep their individual transforms and names.
+const templates = new Map();
+function combineFixed(g) {
+  const groups = new Map();
+  for (const child of [...g.children]) {
+    if (!child.isMesh || child.name) continue;
+    const { roughness, metalness, emissive, color } = child.material;
+    const id = [roughness, metalness, emissive.getHex()].join("/");
+    if (!groups.has(id)) {
+      const mat = finish(emissive.getHex() || 0xffffff);
+      mat.color.setHex(0xffffff);
+      Object.assign(mat, { roughness, metalness, vertexColors: true });
+      groups.set(id, { mat, list: [] });
+    }
+    child.updateMatrix();
+    const geom = child.geometry.index
+      ? child.geometry.toNonIndexed()
+      : child.geometry.clone();
+    geom.applyMatrix4(child.matrix);
+    const colors = new Float32Array(geom.attributes.position.count * 3);
+    for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+    geom.setAttribute("color", new T.BufferAttribute(colors, 3));
+    groups.get(id).list.push(geom);
+    g.remove(child);
+  }
+  for (const { mat, list } of groups.values()) {
+    const mesh = new T.Mesh(mergeVertices(mergeGeometries(list)), mat);
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+}
 export function machine(k) {
+  if (!templates.has(k)) templates.set(k, makeMachine(k));
+  const g = templates.get(k).clone();
+  return { g, rotor: g.getObjectByName("rotor") };
+}
+function makeMachine(k) {
   const g = group(),
     rotor = group(g);
   const box = (...args) => part(g, ...args);
@@ -141,7 +339,27 @@ export function machine(k) {
         box(orange, j * 0.34, 0.08, i * 0.3, 0.14, 0.15, 0.11);
     }
     for (let i = -2; i <= 2; i++)
-      box(0x64758a, 0.2 * i, 0.2, 0, 0.17, 0.03, 0.59);
+      box(
+        i % 2 ? alloy : 0x536478,
+        0.2 * i,
+        0.199,
+        0,
+        0.178,
+        0.029,
+        0.592,
+        "soft",
+      );
+    for (let i = -2; i < 2; i++)
+      box(
+        steel,
+        0.2 * i + 0.1,
+        0.19,
+        0,
+        0.043,
+        0.581,
+        0.043,
+        "round",
+      ).rotation.x = Math.PI / 2;
     arrow(g, 0.225, 0.18, gold);
     if (k === 6)
       for (let i of [-1, 1]) {
@@ -155,7 +373,7 @@ export function machine(k) {
     box(snow, -0.05, 0.39, 0, 0.74, 0.32, 0.77, "soft");
     for (let i of [-1, 1]) {
       box(navy, -0.07, 0.39, i * 0.39, 0.43, 0.16, 0.025);
-      box(0x79dfed, -0.11, 0.41, i * 0.405, 0.28, 0.069, 0.022);
+      box(glass, -0.11, 0.41, i * 0.405, 0.28, 0.069, 0.022);
       box(color, -0.34, 0.4, i * 0.385, 0.09, 0.31, 0.05);
     }
     box(navy, 0.345, 0.315, 0, 0.12, 0.28, 0.46, "soft");
@@ -229,7 +447,10 @@ export function machine(k) {
     }
     if (k !== 3) arrow(g, 0.57, 0.37, navy);
   }
-  return { g, rotor };
+  fittings(g, k, rotor, color);
+  rotor.name = "rotor";
+  combineFixed(g);
+  return g;
 }
 export function cargo(i) {
   const g = group();
@@ -365,7 +586,7 @@ export function cargo(i) {
   }
   if (i === 9) {
     part(g, navy, 0, 0, 0, 0.35, 0.15, 0.35, "round");
-    part(g, 0x24ccff, 0, 0.074, 0, 0.28, 0.13, 0.28, "rock");
+    part(g, 0x24ccff, 0, 0.074, 0, 0.28, 0.13, 0.28, "sphere");
     part(g, snow, -0.055, 0.14, 0.04, 0.07, 0.03, 0.07, "round");
     return g;
   }
@@ -380,6 +601,8 @@ export function cargo(i) {
   }
   if (i === 11) {
     part(g, snow, 0, 0, 0, 0.22, 0.16, 0.28, "soft");
+    part(g, glass, 0, -0.073, 0.104, 0.103, 0.097, 0.097, "sphere");
+    part(g, signal, 0, 0.087, 0, 0.067, 0.029, 0.042, "soft");
     part(g, 0x2185d4, 0, 0.01, 0.135, 0.16, 0.105, 0.05, "soft");
     for (let j of [-1, 1]) {
       part(g, orange, 0, 0.04, 0, 0.041, 0.055, 0.43).rotation.y = j * 0.785;
@@ -397,16 +620,49 @@ export function cargo(i) {
     0xf66c28,
     0x856aff,
   ][i];
-  if (i < 2) part(g, color, 0, 0, 0, 0.34, 0.32, 0.33, "rock");
+  if (i < 2) part(g, color, 0, 0, 0, 0.34, 0.32, 0.33, "stone");
   else if (i < 4) part(g, color, 0, 0, 0, 0.32, 0.17, 0.26, "soft");
-  else {
-    part(g, color, 0, 0, 0, 0.33, 0.22, 0.33, "round");
-    part(g, navy, 0, 0.12, 0, 0.15, 0.05, 0.15, "round");
-    if (i === 4)
-      for (let a = 0; a < 3; a++)
-        part(g, color, 0, 0, 0, 0.39, 0.16, 0.09).rotation.y =
-          (a * Math.PI) / 3;
-    if (i === 5) part(g, navy, 0, 0, 0, 0.34, 0.04, 0.34, "round");
+  else if (i === 4) {
+    part(g, gold, 0, 0, 0, 0.331, 0.117, 0.331, "round");
+    part(g, steel, 0, 0.061, 0, 0.188, 0.058, 0.188, "round");
+    part(g, rubber, 0, 0.095, 0, 0.099, 0.011, 0.099, "round");
+    for (let j = 0; j < 6; j++)
+      part(g, gold, 0, 0, 0, 0.41, 0.107, 0.057, "soft").rotation.y =
+        (j * Math.PI) / 6;
+  } else if (i === 5) {
+    for (const y of [-0.131, 0.131])
+      part(g, alloy, 0, y, 0, 0.327, 0.034, 0.327, "round");
+    for (let j = -2; j <= 2; j++)
+      part(
+        g,
+        j % 2 ? 0xfa8a48 : 0xdf672b,
+        0,
+        j * 0.046,
+        0,
+        0.295,
+        0.045,
+        0.295,
+        "round",
+      );
+    part(g, rubber, 0, 0.152, 0, 0.116, 0.02, 0.116, "round");
+  } else {
+    part(g, 0x626be3, 0, 0, 0, 0.283, 0.26, 0.283, "round").rotation.z =
+      Math.PI / 2;
+    for (const x of [-0.128, -0.055, 0.055, 0.128])
+      part(
+        g,
+        x === 0.128 ? steel : alloy,
+        x,
+        0,
+        0,
+        0.31,
+        0.029,
+        0.31,
+        "round",
+      ).rotation.z = Math.PI / 2;
+    part(g, steel, 0.18, 0, 0, 0.101, 0.098, 0.101, "round").rotation.z =
+      Math.PI / 2;
+    part(g, navy, 0, -0.138, 0, 0.284, 0.038, 0.29, "soft");
   }
   return g;
 }

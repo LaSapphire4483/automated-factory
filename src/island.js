@@ -1,5 +1,6 @@
-import { landscape } from "./landscape";
-import { key, dirs, bounds, plain } from "./terrain";
+import { alloy, steel, rubber, glass } from "./finish.js";
+import { landscape } from "./landscape.js";
+import { key, dirs, bounds, plain } from "./terrain.js";
 const stones = {
   0: [0x637189, 0xa4b4c7, 0x788ca6, 0x434c61],
   1: [0xdd873f, 0xac5534, 0xecaa69, 0xc66531],
@@ -8,7 +9,7 @@ const stones = {
   21: [0x9764df, 0xc787fe, 0xf3d7ff, 0x8156ce],
   22: [0xf5fafc, 0xb4ccda, 0xe4eff1, 0xcfcbd9],
 };
-import { part, group, navy, snow, orange, teal, batch } from "./models";
+import { part, group, navy, snow, orange, teal, batch } from "./models.js";
 export function island(scene, { land, deposits, seed: mapSeed }) {
   let seed = mapSeed || 991;
   function rand() {
@@ -113,7 +114,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
                 0.055,
                 "taper",
               ).rotation.z = -d * 0.58;
-          part(tile, 0x719737, 0.29, -0.112, -0.31, 0.47, 0.42, 0.45, "crown");
+          part(tile, 0x719737, 0.29, -0.112, -0.31, 0.47, 0.42, 0.45, "shrub");
         } else if (!clear && dist > 5 && rand() < 0.13) {
           for (let n = 0; n < 3; n++)
             part(
@@ -125,7 +126,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
               0.47,
               0.3 + rand() * 0.43,
               0.5,
-              "crown",
+              "shrub",
             );
         } else if (rand() < (clear ? 0.13 : 0.38)) {
           let a = rand() - 0.5,
@@ -166,7 +167,21 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
   // Tidal shallows and a working light on the east breakwater.
   const coast = landscape(scene, land, cover);
   const light = group(ground, 16, -0.36, -1.7);
-  part(light, 0x99a6a0, 0, 0, 0, 2.5, 1.06, 2.35, "rock");
+  part(light, 0x969483, 0, 0, 0, 2.2, 0.94, 2.2, "stone");
+  for (let i = 0; i < 13; i++) {
+    const a = i * 2.4;
+    part(
+      light,
+      i % 2 ? 0x857e73 : 0xb6ac99,
+      0.91 * Math.cos(a),
+      -0.023,
+      0.9 * Math.sin(a),
+      0.59,
+      0.52,
+      0.56,
+      "stone",
+    ).rotation.y = a;
+  }
   part(light, snow, 0, 0.5, 0, 1.37, 0.22, 1.37, "round");
   for (let n = 0; n < 4; n++)
     part(
@@ -180,6 +195,47 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
       1 - 0.107 * n,
       "round",
     );
+  for (let j = 0; j < 12; j++) {
+    const a = (j * Math.PI) / 6;
+    part(
+      light,
+      steel,
+      Math.sin(a) * 0.46,
+      2.711,
+      Math.cos(a) * 0.46,
+      0.022,
+      0.221,
+      0.022,
+      "round",
+    );
+    if (j % 3 === 0) {
+      const w = part(
+        light,
+        glass,
+        Math.sin(a) * 0.355,
+        1.85,
+        Math.cos(a) * 0.355,
+        0.13,
+        0.21,
+        0.037,
+        "soft",
+      );
+      w.rotation.y = a;
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = ((i + 0.5) * Math.PI) / 6;
+    part(
+      light,
+      navy,
+      0.444 * Math.sin(a),
+      2.819,
+      0.444 * Math.cos(a),
+      0.258,
+      0.03,
+      0.032,
+    ).rotation.y = a;
+  }
   part(light, navy, 0, 2.55, 0, 1, 0.15, 1, "round");
   part(light, 0xffdd52, 0, 2.81, 0, 0.58, 0.45, 0.58, "round");
   for (let i of [-1, 1])
@@ -199,15 +255,74 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
   part(boat, wood, 0, 0.32, 0, 0.8, 0.1, 1.83, "soft");
   part(boat, snow, 0, 0.55, -0.24, 0.73, 0.52, 0.8, "soft");
   part(boat, navy, 0, 0.64, -0.24, 0.75, 0.19, 0.82);
+  for (const side of [-1, 1]) {
+    for (const z of [-0.65, 0.02, 0.64]) {
+      part(
+        boat,
+        rubber,
+        0.503 * side,
+        0.168,
+        z,
+        0.047,
+        0.215,
+        0.215,
+        "round",
+      ).rotation.z = Math.PI / 2;
+      part(
+        boat,
+        steel,
+        0.534 * side,
+        0.168,
+        z,
+        0.024,
+        0.09,
+        0.09,
+        "round",
+      ).rotation.z = Math.PI / 2;
+    }
+    for (const z of [-0.6, -0.35, -0.1, 0.14])
+      part(boat, snow, side * 0.38, 0.65, z, 0.026, 0.205, 0.027);
+    for (const z of [0.34, 0.64, 0.91])
+      part(boat, steel, 0.421 * side, 0.432, z, 0.024, 0.292, 0.024, "round");
+    part(boat, steel, 0.421 * side, 0.585, 0.623, 0.034, 0.036, 0.65);
+  }
+  part(boat, orange, 0, 0.431, 0.599, 0.448, 0.448, 0.195, "ring").rotation.x =
+    Math.PI / 2;
+  part(boat, alloy, 0, 0.986, -0.07, 0.248, 0.119, 0.248, "round");
+  part(boat, snow, 0, 1.076, -0.07, 0.282, 0.14, 0.282, "sphere");
   part(boat, teal, 0, 0.85, -0.24, 0.9, 0.18, 1, "soft");
   part(boat, navy, 0, 1.13, -0.48, 0.09, 0.59, 0.09);
   part(boat, orange, 0.185, 1.32, -0.48, 0.36, 0.22, 0.035);
   const birds = [];
   for (let j = 0; j < 5; j++) {
     let g = group(scene);
-    for (let i of [-1, 1])
-      part(g, snow, 0.02, 0, 0.155 * i, 0.105, 0.047, 0.34).rotation.x =
-        i * 0.38;
+    part(g, snow, 0, 0, 0, 0.29, 0.082, 0.103, "sphere");
+    part(g, orange, 0.153, 0.012, 0, 0.066, 0.03, 0.034, "sphere");
+    for (const i of [-1, 1]) {
+      part(
+        g,
+        snow,
+        0.02,
+        0.042,
+        0.145 * i,
+        0.117,
+        0.042,
+        0.331,
+        "sphere",
+      ).rotation.x = -i * 0.36;
+      part(
+        g,
+        0xe1e7ee,
+        -0.033,
+        0.08,
+        0.376 * i,
+        0.098,
+        0.032,
+        0.24,
+        "sphere",
+      ).rotation.y = -i * 0.38;
+      part(g, navy, -0.094, 0.066, 0.49 * i, 0.071, 0.023, 0.079, "sphere");
+    }
     birds.push(g);
   }
   boat.traverse((o) => o.layers.set(1));
@@ -226,7 +341,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
       birds.forEach((b, i) => {
         const a = t * 0.12 + i * 1.36;
         b.position.set(18 * Math.sin(a), 2.7 + i * 0.32, 23 * Math.cos(a));
-        b.rotation.y = a;
+        b.rotation.y = Math.atan2(23 * Math.sin(a), 18 * Math.cos(a));
         b.rotation.z = Math.sin(t * 3 + i) * 0.2;
       });
     },

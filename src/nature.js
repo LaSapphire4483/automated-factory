@@ -1,9 +1,9 @@
 import * as T from "three";
-import { grain } from "./landscape";
+import { grain } from "./landscape.js";
 
 // One shared botanical mesh per species. Branch sprays and leaf clusters
 // carry their own light gradient; instancing adds each tree's seasonal tint.
-export function crown(pine) {
+export function crown(pine, shrub = false) {
   let seed = pine ? 315 : 812;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pos = [],
@@ -69,7 +69,7 @@ export function crown(pine) {
         cz = Math.sin(a) * rad,
         cy = 0.87 - j * 0.022 + rand() * 0.105;
       const bulb = 0.145 + rand() * 0.12;
-      for (let i = 0; i < 55; i++) {
+      for (let i = 0; i < (shrub ? 12 : 55); i++) {
         const angle = i * 2.4,
           v = rand() * 2 - 1;
         const radius = bulb * Math.sqrt(1 - v * v) * (0.42 + rand() * 0.57);
@@ -79,8 +79,8 @@ export function crown(pine) {
           cy + v * bulb * 0.54,
           cz + Math.sin(angle) * radius,
           angle,
-          0.067 + rand() * 0.09,
-          0.043 + rand() * 0.039,
+          (shrub ? 0.11 : 0.067) + rand() * 0.09,
+          (shrub ? 0.078 : 0.043) + rand() * 0.039,
           rand() * 0.14 - 0.075,
           f,
         );
