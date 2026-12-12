@@ -35,6 +35,7 @@ export function mapPicker(container, current, onStart) {
     }
     const map = terrain(Number(input.value));
     // The long axis matches the landscape overview camera.
+    const seams = Object.fromEntries(ores.map((type) => [type, ""]));
     let sand = "",
       grass = "",
       n = 0;
@@ -42,19 +43,17 @@ export function mapPicker(container, current, onStart) {
       for (let x = -18; x <= 18; x++) {
         if (map.land(x, z) === -2) continue;
         n++;
+        const type = map.land(x, z);
+        if (type >= 0)
+          seams[type] += `M${-z - 0.51} ${x - 0.51}h1.02v1.02h-1.02Z`;
+
         sand += "M" + (-z - 0.8) + " " + (x - 0.8) + "h1.6v1.6h-1.6Z";
         grass += "M" + (-z - 0.51) + " " + (x - 0.51) + "h1.02v1.02h-1.02Z";
       }
-    const dots = map.deposits
+    const dots = ores
       .map(
-        ([x, z, type]) =>
-          '<circle cx="' +
-          -z +
-          '" cy="' +
-          x +
-          '" r="1.52" stroke="#fff" stroke-width=".24" fill="' +
-          oreColors[type] +
-          '"/>',
+        (t) =>
+          `<path stroke="white" stroke-width=".32" d="${seams[t]}"/><path fill="${oreColors[t]}" d="${seams[t]}"/>`,
       )
       .join("");
     find("preview").innerHTML =

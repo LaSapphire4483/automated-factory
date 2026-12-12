@@ -140,7 +140,7 @@ export function world(canvas, regionMap) {
     angle = 0.51;
     pitch = 0.79;
     span = width < 700 ? 18 : Math.max(13, (21 * height) / width);
-    if (regionMap.layout === 4) {
+    if (regionMap.layout >= 4) {
       span = width < 700 ? 19 : Math.max(16, (26 * height) / width);
       center.set(width < 700 ? -9 : -7, 0, 0.58);
     } else center.set(0, 0, 0.58);
@@ -169,7 +169,7 @@ export function world(canvas, regionMap) {
       update();
     } else {
       home();
-      if (regionMap.layout === 4) {
+      if (regionMap.layout >= 4) {
         center.set(0, 0, zone === "north" ? -14 : 14);
         span = Math.max(20, (38 * height) / width);
       } else center.z += zone === "north" ? -11 : 11;

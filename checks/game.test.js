@@ -233,11 +233,14 @@ test("reproducible connected islands with two viable starter lines and concentra
     for (const type of ores)
       assertNode.equal(cells.filter((v) => v === type).length, 26);
     for (const [x, z, type] of a.deposits) {
-      let n = 0;
-      for (let dx = -1; dx <= 1; dx++)
-        for (let dz = -2; dz <= 2; dz++)
-          if (a.land(x + dx, z + dz) === type) n++;
-      assertNode.equal(n, 13);
+      const vein = new Set([key(x, z)]);
+      for (const cell of vein) {
+        const [cx, cz] = cell.split(",").map(Number);
+        for (const [dx, dz] of dirs)
+          if (a.land(cx + dx, cz + dz) === type)
+            vein.add(key(cx + dx, cz + dz));
+      }
+      assertNode.equal(vein.size, 13);
     }
     for (let x = -8; x <= 8; x++)
       for (let z = -19; z <= 19; z++) {
@@ -388,9 +391,11 @@ test("new ore, smelting, components and solar products conserve inputs and suppo
   for (const ore of [20, 21, 22]) {
     const g = game(fresh(24002));
     const [x, z] = g.region.deposits.find((d) => d[2] === ore);
-    g.build(x, z, 0, 0);
-    g.build(x + 1, z, 2, 0);
-    g.build(x + 2, z, 3, 0);
+    const d = x > 0 ? 2 : 0;
+    const step = dirs[d][0];
+    g.build(x, z, 0, d);
+    g.build(x + step, z, 2, d);
+    g.build(x + 2 * step, z, 3, d);
     for (let n = 0; n < 240; n++) g.tick();
     assertNode.ok(g.s.sold[ore + 3] >= 7);
     assertNode.ok(g.study());

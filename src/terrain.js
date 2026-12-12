@@ -147,12 +147,12 @@ export const oreColors = {
   22: "#a0b5cf",
 };
 export const plain = (x, z) => Math.abs(x) <= 8 && Math.abs(z) <= 19;
-export function terrain(seed, layout = seed === 0 ? 3 : 4) {
+export function terrain(seed, layout = seed === 0 ? 3 : 5) {
   if (
     !Number.isInteger(seed) ||
     seed < 0 ||
     seed > maxSeed ||
-    ![3, 4].includes(layout)
+    ![3, 4, 5].includes(layout)
   )
     throw Error("地图版本或种子无效");
   const original = layout === 3 ? previousIsland(seed) : null;
@@ -207,7 +207,16 @@ export function terrain(seed, layout = seed === 0 ? 3 : 4) {
     seam(x, flip ? bz : az, a);
     seam(x, flip ? az : bz, b);
   }
-  if (original) {
+  if (layout === 5) {
+    growDeposits(
+      land,
+      (x, z, type) => {
+        tiles[index(x, z)] = type;
+      },
+      centers,
+      rand,
+    );
+  } else if (original) {
     // New mining zones are wholly outside the previous [-12,12] x [-18,18] footprint.
     for (const sign of [-1, 1]) {
       seam(sign * 14, -10, 20);
@@ -224,4 +233,88 @@ export function terrain(seed, layout = seed === 0 ? 3 : 4) {
     district(-side, 11, 17, 20, 21);
   }
   return { seed, layout, land, deposits: centers };
+}
+
+// Grow each vein along a wandering frontier. A reserved core guarantees space
+// for every ore type even on narrow beaches. The two starter veins face east.
+function growDeposits(land, paint, centers, rand) {
+  const sites = [];
+  for (let z = -bounds; z <= bounds; z++)
+    for (let x = -18; x <= 18; x++) {
+      if (plain(x, z) || land(x, z) !== -1) continue;
+      let space = 0;
+      for (let i = -2; i <= 2; i++)
+        for (let j = -2; j <= 2; j++)
+          if (!plain(x + i, z + j) && land(x + i, z + j) === -1) space++;
+      if (space >= 18) sites.push([x, z]);
+    }
+  const sign = rand(2) ? 1 : -1;
+  const pick = (type, filter) => {
+    const choices = sites.filter(
+      ([x, z]) =>
+        filter(x, z) &&
+        centers.every(
+          ([a, b]) => Math.max(Math.abs(x - a), Math.abs(z - b)) >= 6,
+        ),
+    );
+    // Prefer separated patches, with a soft bias toward opposite shores
+    // for repeated ores. Coast space is also available north and south.
+    let best,
+      high = -1;
+    for (const [x, z] of choices) {
+      const gap = Math.min(
+        12,
+        ...centers.map(([a, b]) => Math.hypot(a - x, b - z)),
+      );
+      const other = centers.find((d) => d[2] === type);
+      const score =
+        gap +
+        rand(850) / 100 +
+        (other
+          ? Math.min(30, Math.hypot(other[0] - x, other[1] - z)) * 0.3
+          : 0);
+      if (score > high) {
+        best = [x, z, type];
+        high = score;
+      }
+    }
+    centers.push(best);
+  };
+  pick(0, (x, z) => x <= -10 && x >= -12 && sign * z >= 2 && sign * z <= 4);
+  pick(1, (x, z) => x <= -10 && x >= -12 && -sign * z >= 2 && -sign * z <= 5);
+  const types = [7, 20, 21, 22, ...ores];
+  while (types.length) pick(types.splice(rand(types.length), 1)[0], () => true);
+  for (const [x, z, type] of centers) {
+    const cells = [[x, z]],
+      frontier = new Map();
+    const dx = rand(3) - 1,
+      dz = rand(3) - 1;
+    for (let i = 0; i < 13; i++) {
+      const [a, b] = cells[i];
+      paint(a, b, type);
+      frontier.delete(key(a, b));
+      for (const [u, v] of dirs) {
+        const px = a + u,
+          pz = b + v;
+        if (
+          plain(px, pz) ||
+          land(px, pz) !== -1 ||
+          Math.abs(px - x) > 2 ||
+          Math.abs(pz - z) > 2
+        )
+          continue;
+        const id = key(px, pz);
+        const bonus = (px - x) * dx + (pz - z) * dz;
+        const entry = frontier.get(id) ?? [
+          px,
+          pz,
+          rand(18) + bonus - 2 * Math.hypot(px - x, pz - z),
+        ];
+        entry[2] += 5;
+        frontier.set(id, entry);
+      }
+      if (i < 12)
+        cells.push([...frontier.values()].sort((a, b) => b[2] - a[2])[0]);
+    }
+  }
 }

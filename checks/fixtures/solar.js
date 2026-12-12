@@ -2,7 +2,7 @@ import assertNode from "node:assert/strict";
 import { game, fresh, key } from "../../src/game.js";
 
 export function solarFactory() {
-  const factory = game(fresh(24002));
+  const factory = game(fresh(24002,4));
   factory.s.cash = 15000;
   factory.s.level = 2;
   const put = (x, z, k, d) =>

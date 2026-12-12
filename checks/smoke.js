@@ -43,7 +43,7 @@ try {
   await click("#shuffle");
   await page.fill("#seed", "abc");
   assert.ok(await page.isDisabled("#startIsland"));
-  await page.fill("#seed", "24002");
+  await page.fill("#seed", "42");
   await page.screenshot({ path: "/tmp/island-picker.png" });
   if (!process.env.RANDOM_TEST) await click("#classic");
   await click("#startIsland");
@@ -100,7 +100,7 @@ try {
     ),
   );
   if (process.env.RANDOM_TEST) {
-    assert.equal(saved.seed, 24002);
+    assert.equal(saved.seed, 42);
     await click('[data-speed="4"]');
     await build(8, 0, -2);
     await build(7, 0, -2);
@@ -132,12 +132,12 @@ try {
     await click('[data-page="设置"]');
     await click("#load");
     await click("#newMap");
-    assert.equal(await page.locator("#currentSeed").textContent(), "24002");
+    assert.equal(await page.locator("#currentSeed").textContent(), "42");
     await click("#close");
     await click('[data-speed="4"]');
     await click('[data-page="矿区"]');
     await page.screenshot({ path: "/tmp/mines.png" });
-    await click('[data-ore="20"][data-site="10"]');
+    await click('[data-ore="20"][data-site="9"]');
     span = 13;
     await build(0, 0, 0);
     await build(2, 1, 0);

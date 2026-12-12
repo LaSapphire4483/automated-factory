@@ -83,7 +83,7 @@ const recipes = [
   [5, [30, 16], 32, 65],
   [5, [31, 32], 33, 80],
 ];
-function fresh(seed = 0, layout = seed === 0 ? 3 : 4) {
+function fresh(seed = 0, layout = seed === 0 ? 3 : 5) {
   return {
     seed,
     layout,
