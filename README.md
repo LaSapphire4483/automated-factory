@@ -4,7 +4,21 @@
 
 在一座有灯塔、渔船和矿床的小岛上，从第一条采矿线开始，建造会自动运行的 3D 工厂。完成 20 台电机的订单并解锁全线提速，再为海湾交付 10 台航拍无人机。接着交付无人货车和巡检机器人各 5 台，最后把太阳能板和储能柜组装成 5 座光储电站。完成后可继续自由建造。
 
-![光储电站产线实机画面](docs/solar-complete.png)
+![晴湾工厂 v0.6 的电机生产线](docs/factory-v06.png)
+
+## 画面与性能 · v0.6
+
+齿轮、线圈和电机在传送带上有各自的形状。旋转视角可观察机壳反光、滚轴、液压杆和散热片，熔炉运转时会升起蒸汽。连续草地和沙滩下仍使用原有的建造格，进入建造模式即可看到网格。旧存档原地生效，无需换岛。
+
+在右上角「设置」切换画质。浏览器会单独保存偏好，切换档位不影响工厂或模拟速度。
+
+| 档位 | 适合场景                                                      |
+| ---- | ------------------------------------------------------------- |
+| 流畅 | 降低渲染分辨率上限，关闭额外的环境遮蔽，适合低功耗设备        |
+| 均衡 | 默认档，按设备调整分辨率，保留接触阴影和环境遮蔽              |
+| 精细 | 最高按两倍宽高采样，限制在 540 万像素内，适合近距离观察和截图 |
+
+![草地、矿石和浅滩](docs/coast-v06.png)
 
 ## 运行
 
@@ -132,7 +146,9 @@ npm run dev
 npm test
 npm run pack
 npx vite preview --port 4173
-# 在另一终端执行完整浏览器测试
+# 在另一终端切换画质并检查工厂、海岸、相机和手机视口
+FULL=1 URL=http://localhost:4173/SunnyBay.html node checks/visual.js
+# 执行完整浏览器测试
 EXTENDED=1 URL=http://localhost:4173/SunnyBay.html npm run smoke
 # 随机岛、合金板、指定配方、跨岛读档、矿区跳转和铝框销售
 RANDOM_TEST=1 URL=http://localhost:4173/SunnyBay.html npm run smoke
@@ -147,6 +163,7 @@ URL=http://localhost:4173/SunnyBay.html node checks/solar.js
 - src/terrain.js 按种子计算地形和矿床，src/mapPicker.js 复用相同数据进行预览。
 - src/game.js 实现固定 100 毫秒步长的模拟、交易、研究和存档校验。先加工，再分发，单次更新最多跨一格。
 - src/fleet.js 负责自动运输、召回和机队校验。src/fleetPanel.js 与 src/flights.js 处理派单界面、三维航线及飞行表现。
+- src/landscape.js 与 src/nature.js 生成海岸距离场、水面、植被和矿石。src/finish.js 实现机器材质和底部接触阴影。
 - src/world.js、src/island.js、src/models.js 与 src/backdrop.js 负责 Three.js 模型、地形、相机、动画与静态颜色和深度缓存。
 - src/main.js 与 src/style.css 负责交互、任务、统计、存档和时间控制。
 - 场景由程序生成，界面使用 Lucide 图标。单文件版本内附 Three.js 与 Lucide 许可文本。
