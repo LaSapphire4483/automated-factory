@@ -1,8 +1,8 @@
 import * as T from "three";
-import { land, key, dirs, deposits, bounds } from "./game";
+import { key, dirs, bounds } from "./game";
 import { part, group, navy, snow, orange, teal, batch } from "./models";
-export function island(scene) {
-  let seed = 991;
+export function island(scene, { land, deposits, seed: mapSeed }) {
+  let seed = mapSeed || 991;
   function rand() {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;

@@ -1,0 +1,75 @@
+import { bounds, maxSeed, randomSeed, terrain } from "./terrain";
+
+export function mapPicker(container, current, onStart) {
+  container.innerHTML = `
+ <div class="row">当前地图 <span id="currentSeed"></span></div>
+ <div id="preview"></div>
+ <div class="legend"><span>铁矿</span><span>铜矿</span><span>石英</span><b id="area"></b></div>
+ <label for="seed">地图种子</label>
+ <div class="seedTools">
+  <input id="seed" inputmode="numeric" maxlength="9" autocomplete="off">
+  <button id="shuffle">随机</button><button id="classic">经典岛</button>
+ </div>
+ <p>相同种子生成相同的岛屿。开新局会替换自动存档，手动存档保留。</p>
+ <button class="primary" id="startIsland">在这座岛开始</button>`;
+  const find = (id) => container.querySelector("#" + id);
+  const input = find("seed");
+  find("currentSeed").textContent =
+    current === 0 ? "经典岛 · 0" : String(current);
+  function preview() {
+    const valid =
+      /^\d{1,9}$/.test(input.value) && Number(input.value) <= maxSeed;
+    find("startIsland").disabled = !valid;
+    if (!valid) {
+      find("area").textContent = "请输入 1 至 9 位数字";
+      return;
+    }
+    const map = terrain(Number(input.value));
+    // The long axis matches the landscape overview camera.
+    let sand = "",
+      grass = "",
+      n = 0;
+    for (let z = -bounds; z <= bounds; z++)
+      for (let x = -12; x <= 12; x++) {
+        if (map.land(x, z) === -2) continue;
+        n++;
+        sand += "M" + (-z - 0.8) + " " + (x - 0.8) + "h1.6v1.6h-1.6Z";
+        grass += "M" + (-z - 0.51) + " " + (x - 0.51) + "h1.02v1.02h-1.02Z";
+      }
+    const dots = map.deposits
+      .map(
+        ([x, z, type]) =>
+          '<circle cx="' +
+          -z +
+          '" cy="' +
+          x +
+          '" r=".86" stroke="#fff" stroke-width=".24" fill="' +
+          { 0: "#516c8b", 1: "#ed7528", 7: "#00abc4" }[type] +
+          '"/>',
+      )
+      .join("");
+    find("preview").innerHTML =
+      '<svg role="img" aria-label="岛屿与矿床预览" viewBox="-21 -14 42 28"><path fill="#ffe5ac" d="' +
+      sand +
+      '"/><path fill="#9ed963" d="' +
+      grass +
+      '"/>' +
+      dots +
+      "</svg>";
+    find("area").textContent = n + " 格可建";
+  }
+  function select(seed) {
+    input.value = String(seed);
+    preview();
+  }
+  input.oninput = preview;
+  find("shuffle").onclick = () => select(randomSeed());
+  find("classic").onclick = () => select(0);
+  find("startIsland").onclick = () => {
+    if (
+      confirm("用种子 " + input.value + " 开始新工厂？当前自动存档会被替换。")
+    )
+      onStart(Number(input.value));
+  };
+  select(randomSeed());
+}

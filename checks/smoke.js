@@ -35,6 +35,19 @@ try {
     await click('[data-k="' + k + '"]');
     await page.mouse.click(...at(x, z));
   };
+  page.on("dialog", (d) => d.accept());
+  await click("#newMap");
+  assert.ok(Number(await page.locator("#currentSeed").textContent()) > 0);
+  await click("#shuffle");
+  await page.fill("#seed", "abc");
+  assert.ok(await page.isDisabled("#startIsland"));
+  await page.fill("#seed", "24002");
+  await page.screenshot({ path: "/tmp/island-picker.png" });
+  if (!process.env.RANDOM_TEST) await click("#classic");
+  await click("#startIsland");
+  await click('[data-zone="all"]');
+  await page.screenshot({ path: "/tmp/seed-map.png" });
+  await click("#home");
   await build(0, -4, -2);
   await build(1, -3, -2);
   await build(2, -2, -2);
@@ -67,7 +80,7 @@ try {
   assert.equal(saved.level, 1);
   assert.ok(saved.sold[2] >= 7);
   assert.equal(saved.cash, 650 + saved.sold[2] * 10);
-  page.on("dialog", (d) => d.accept());
+
   await click('[data-page="设置"]');
   await click("#reset");
   assert.equal(await page.locator("#money").textContent(), "1,000");
@@ -84,9 +97,48 @@ try {
       "locked",
     ),
   );
+  if (process.env.RANDOM_TEST) {
+    assert.equal(saved.seed, 24002);
+    await click('[data-speed="4"]');
+    await build(8, 0, -2);
+    await build(7, 0, -2);
+    await build(3, 1, -2);
+    await build(0, -4, 2);
+    await build(2, -3, 2);
+    await build(1, -2, 2);
+    await page.mouse.click(...at(-1, 2));
+    await page.keyboard.press("r");
+    await page.keyboard.press("r");
+    await page.keyboard.press("r");
+    for (let z = 2; z >= -1; z--) await page.mouse.click(...at(0, z));
+    await page.keyboard.press("Escape");
+    await page.mouse.click(...at(0, -2));
+    await click("#spec");
+    await page.screenshot({ path: "/tmp/spec.png" });
+    await click('[data-output="12"]');
+    await pause(4300);
+    await page.screenshot({ path: "/tmp/alloy.png" });
+    await click('[data-page="设置"]');
+    await click("#save");
+    const factory = await state();
+    assert.equal(factory.map["0,-2"].target, 12);
+    assert.ok(factory.sold[12] > 0, JSON.stringify(factory));
+    console.log("Seed, alloy sales", factory.seed, factory.sold[12]);
+    await click("#newMap");
+    await click("#classic");
+    await click("#startIsland");
+    await click('[data-page="设置"]');
+    await click("#load");
+    await click("#newMap");
+    assert.equal(await page.locator("#currentSeed").textContent(), "24002");
+    await click("#close");
+    await click('[data-page="统计"]');
+    await page.screenshot({ path: "/tmp/production-stats.png" });
+    await click("#close");
+  }
   if (process.env.EXTENDED) {
     await click('[data-speed="4"]');
-    await build(7, 0, -2);
+    await build(8, 0, -2);
     await build(4, 0, -2);
     await build(1, 1, -2);
     await build(3, 2, -2);
@@ -100,7 +152,7 @@ try {
     );
     await click('[data-page="科技"]');
     await click("[data-study]:enabled");
-    await build(7, 1, -2);
+    await build(8, 1, -2);
     await build(5, 1, -2);
     await build(0, -4, 2);
     await build(1, -3, 2);
@@ -113,7 +165,7 @@ try {
     await page.mouse.move(...at(1, -1), { steps: 10 });
     await page.mouse.up();
     await page.keyboard.press("Escape");
-    await build(7, 2, -2);
+    await build(8, 2, -2);
     await click('[data-k="6"]');
     await page.keyboard.press("r");
     await page.mouse.click(...at(2, -2));
@@ -183,7 +235,7 @@ try {
     await page.keyboard.press("Escape");
     await click('[data-speed="4"]');
     await page.waitForFunction(
-      () => document.querySelector("#taskname").textContent === "晴湾工业大亨",
+      () => document.querySelector("#taskname").textContent === "智慧物流",
       null,
       { timeout: 45000 },
     );
@@ -195,7 +247,7 @@ try {
     console.log("Drone order complete", flight.sold[11], flight.cash);
     await page.reload();
     await page.waitForFunction(
-      () => document.querySelector("#taskname").textContent === "晴湾工业大亨",
+      () => document.querySelector("#taskname").textContent === "智慧物流",
     );
     await click('[data-zone="south"]');
     await page.screenshot({ path: "/tmp/south.png" });

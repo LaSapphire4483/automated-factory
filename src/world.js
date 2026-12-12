@@ -1,6 +1,6 @@
 import { backdrop, moving } from "./backdrop";
 import * as T from "three";
-import { dirs, key, land, recipe, goods as products, bounds } from "./game";
+import { dirs, key, names, recipe, goods as products, bounds } from "./game";
 import { group, part, machine, cargo, arrow } from "./models";
 import { island } from "./island";
 function lights(scene) {
@@ -23,7 +23,7 @@ function lights(scene) {
   scene.add(sun);
   scene.children.filter((o) => o.isLight).forEach((o) => o.layers.enableAll());
 }
-export function world(canvas) {
+export function world(canvas, regionMap) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -36,15 +36,15 @@ export function world(canvas) {
     plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
   const models = new Map(),
     goods = Array.from({ length: products.length }, (_, i) => cargo(i));
-  const machines = Array.from({ length: 7 }, (_, i) => machine(i).g);
+  const machines = Array.from({ length: names.length }, (_, i) => machine(i).g);
   const thumbnails = [];
   const studio = new T.Scene();
   lights(studio);
   renderer.setSize(168, 144, false);
   machines.concat(goods).forEach((o, i) => {
     studio.add(o);
-    const scale = i >= 7 ? 0.32 : i === 1 || i === 6 ? 0.91 : 1.03;
-    const h = i >= 7 ? 0 : i === 1 || i === 6 ? 0.13 : 0.55;
+    const scale = i >= names.length ? 0.32 : i === 1 || i === 6 ? 0.91 : 1.03;
+    const h = i >= names.length ? 0 : i === 1 || i === 6 ? 0.13 : 0.55;
     cam.position.set(4, 3.4 + h, 5);
     cam.lookAt(0, h, 0);
     Object.assign(cam, {
@@ -70,7 +70,23 @@ export function world(canvas) {
   const cache = backdrop(renderer, scene, cam);
   renderer.shadowMap.autoUpdate = false;
   lights(scene);
-  const { grid, show, centers, animate } = island(scene);
+  let terrainRoot = group(scene);
+  let { grid, show, animate } = island(terrainRoot, regionMap);
+  function switchIsland(next) {
+    if (next.seed === regionMap.seed) return;
+    sync({ map: {} });
+    scene.remove(terrainRoot);
+    terrainRoot.traverse((o) => {
+      if (o.isInstancedMesh) {
+        o.dispose();
+        o.material.dispose();
+      } else if (o.material?.isMeshBasicMaterial) o.material.dispose();
+    });
+    terrainRoot = group(scene);
+    regionMap = next;
+    ({ grid, show, animate } = island(terrainRoot, next));
+    home();
+  }
   const cursor = group(scene);
   const square = part(cursor, 0xffffff, 0, 0.022, 0, 0.99, 0.038, 0.99);
   square.material = new T.MeshBasicMaterial({
@@ -132,8 +148,8 @@ export function world(canvas) {
       pitch = 1.02;
       span =
         width > height
-          ? Math.max(25, (44 * height) / width)
-          : Math.max(43, (24 * height) / width);
+          ? Math.max(regionMap.seed ? 34 : 25, (44 * height) / width)
+          : Math.max(46, (28 * height) / width);
       center.set(
         Math.sin(angle) * span * 0.06,
         0,
@@ -243,14 +259,19 @@ export function world(canvas) {
     cursor.visible = !!at;
     if (at) {
       const [x, z] = at,
-        r = land(x, z),
+        r = regionMap.land(x, z),
         b = s.map[key(x, z)];
       cursor.position.set(x, 0, z);
-      const valid = tool === 7 ? !!b : !b && r !== -2 && (tool !== 0 || r >= 0);
+      const valid =
+        tool === names.length ? !!b : !b && r !== -2 && (tool !== 0 || r >= 0);
       square.material.color.set(
-        tool < 0 ? 0xffffff : valid && tool !== 7 ? 0x7effea : 0xff4d40,
+        tool < 0
+          ? 0xffffff
+          : valid && tool !== names.length
+            ? 0x7effea
+            : 0xff4d40,
       );
-      indicator.visible = tool >= 0 && tool < 7 && !b && r !== -2;
+      indicator.visible = tool >= 0 && tool < names.length && !b && r !== -2;
       indicator.rotation.y = (-dir * Math.PI) / 2;
       ghost.forEach((g, i) => {
         g.visible = i === tool;
@@ -267,7 +288,8 @@ export function world(canvas) {
           p.scale.setScalar(0.14 * Math.sin(Math.PI * f));
         });
       }
-      if (m.k === 0 && m.out === null) rotor.rotation.y = time * 4;
+      if ((m.k === 0 || (m.k === 7 && recipe(m))) && m.out === null)
+        rotor.rotation.y = time * 4;
       if ((m.k === 4 || m.k === 5) && recipe(m) && m.out === null)
         rotor.position.y = -0.13 * (1 - Math.cos(m.p * 6.28));
       load.visible = m.out !== null;
@@ -294,7 +316,7 @@ export function world(canvas) {
   }
   return {
     thumbnails,
-    centers,
+    switchIsland,
     pick,
     screen,
     move,

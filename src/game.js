@@ -1,3 +1,5 @@
+import { terrain, dirs, key, land } from "./terrain.js";
+export { bounds, deposits } from "./terrain.js";
 const names = [
   "采矿机",
   "传送带",
@@ -6,9 +8,10 @@ const names = [
   "冲压机",
   "组装厂",
   "分流器",
+  "精工台",
 ];
-const price = [120, 10, 150, 60, 180, 320, 80],
-  unlock = [0, 0, 0, 0, 1, 2, 1];
+const price = [120, 10, 150, 60, 180, 320, 80, 230],
+  unlock = [0, 0, 0, 0, 1, 2, 1, 1];
 const goods = [
   "铁矿",
   "铜矿",
@@ -22,8 +25,19 @@ const goods = [
   "镜片",
   "相机",
   "航拍无人机",
+  "合金板",
+  "电路板",
+  "电池组",
+  "车架",
+  "控制器",
+  "运输车",
+  "无人货车",
+  "巡检机器人",
 ];
-const value = [3, 4, 10, 12, 32, 38, 150, 5, 15, 45, 105, 450];
+const value = [
+  3, 4, 10, 12, 32, 38, 150, 5, 15, 45, 105, 450, 42, 98, 115, 135, 330, 460,
+  1250, 720,
+];
 const tech = ["精密冲压与分流", "电机装配", "全线提速 50%"];
 const recipes = [
   [2, [0], 2, 20],
@@ -35,43 +49,18 @@ const recipes = [
   [4, [8, 8], 9, 30],
   [5, [9, 3], 10, 35],
   [5, [10, 6], 11, 50],
+  [7, [2, 3], 12, 28],
+  [7, [8, 5], 13, 32],
+  [7, [5, 5], 14, 35],
+  [7, [12, 4], 15, 36],
+  [5, [13, 14], 16, 44],
+  [5, [15, 6], 17, 50],
+  [5, [17, 16], 18, 70],
+  [5, [16, 10], 19, 58],
 ];
-const dirs = [
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-  [0, -1],
-];
-const key = (x, z) => x + "," + z;
-export const bounds = 18;
-export const deposits = [
-  [-4, -2, 0],
-  [-4, 2, 1],
-  [5, -4, 1],
-  [6, 3, 0],
-  [-7, -4, 1],
-  [1, 7, 0],
-  [-4, -11, 7],
-  [0, -14, 1],
-  [4, -11, 0],
-  [4, 11, 7],
-  [0, 14, 1],
-  [-4, 11, 0],
-];
-function land(x, z) {
-  const original =
-    x * x + z * z <=
-      94 + 10 * Math.sin(z * 0.9 + x * 0.4) + 6 * Math.cos(z * 0.7 - x) &&
-    !(x <= -7 && z > 2) &&
-    !(x >= 7 && z < 1 && z > -4);
-  const peninsula = x * x + (Math.abs(z) - 11) ** 2 <= 43 + 3 * Math.cos(x + z);
-  if (!original && !peninsula) return -2;
-  for (const [a, b, i] of deposits)
-    if ((x - a) ** 2 + (z - b) ** 2 <= 1) return i;
-  return -1;
-}
-function fresh() {
+function fresh(seed = 0) {
   return {
+    seed,
     cash: 1000,
     xp: 0,
     level: 0,
@@ -82,16 +71,20 @@ function fresh() {
   };
 }
 const costs = [20, 60, 100];
+export const partCount = (counts) =>
+  [4, 5, 9, 12, 13, 14, 15].reduce((n, i) => n + counts[i], 0);
 export function requirement(s) {
   if (s.level === 0 && s.sold[2] + s.sold[3] + s.sold[8] < 1)
     return "先出售 1 件金属锭或玻璃";
-  if (s.level === 1 && s.sold[4] + s.sold[5] + s.sold[9] < 5)
-    return "先出售 5 件齿轮、线圈或镜片";
+  if (s.level === 1 && partCount(s.sold) < 5)
+    return "先出售 5 件冲压机或精工台生产的零件";
   if (s.level === 2 && !s.sold[6]) return "先出售 1 台电机";
   return "";
 }
 function game(initial = fresh()) {
-  let s = initial;
+  const s = initial,
+    region = terrain(s.seed),
+    { land } = region;
   function build(x, z, k, d) {
     let id = key(x, z),
       r = land(x, z);
@@ -100,13 +93,13 @@ function game(initial = fresh()) {
       !Number.isInteger(z) ||
       !Number.isInteger(k) ||
       k < 0 ||
-      k > 7 ||
+      k > names.length ||
       !Number.isInteger(d) ||
       d < 0 ||
       d > 3
     )
       return "无效的建造指令";
-    if (k === 7) {
+    if (k === names.length) {
       if (!s.map[id]) return "这里没有设备";
       s.cash += price[s.map[id].k];
       delete s.map[id];
@@ -183,7 +176,10 @@ function game(initial = fresh()) {
           s.cash += value[i];
           onSale?.(b, value[i]);
           s.sold[i]++;
-          s.xp += [1, 1, 3, 3, 6, 6, 15, 1, 3, 7, 12, 32][i];
+          s.xp += [
+            1, 1, 3, 3, 6, 6, 15, 1, 3, 7, 12, 32, 6, 12, 14, 16, 24, 32, 85,
+            50,
+          ][i];
           b.n++;
         } else if (b.k === 1 || b.k === 6) {
           b.out = i;
@@ -198,7 +194,7 @@ function game(initial = fresh()) {
       }
     }
   }
-  return { s, build, study, tick };
+  return { s, build, study, tick, region };
 }
 export {
   names,
@@ -222,8 +218,12 @@ function read(raw) {
   const v = JSON.parse(raw),
     nat = (n) => Number.isSafeInteger(n) && n >= 0,
     item = (i) => nat(i) && i < goods.length;
-  // Preserve the original seven product IDs and append new counters on v0.1 saves.
-  if ([v?.sold, v?.made].every((a) => Array.isArray(a) && a.length === 7)) {
+  // Legacy saves use the same product IDs but fewer counters.
+  if (
+    [7, 12].some((n) =>
+      [v?.sold, v?.made].every((a) => Array.isArray(a) && a.length === n),
+    )
+  ) {
     for (const a of [v.sold, v.made]) while (a.length < goods.length) a.push(0);
   }
   if (
@@ -237,6 +237,8 @@ function read(raw) {
     Object.getPrototypeOf(v.map) !== Object.prototype
   )
     throw Error("存档格式错误");
+  if (v.seed === undefined) v.seed = 0;
+  const { land } = terrain(v.seed);
   for (let [id, m] of Object.entries(v.map)) {
     if (
       !Number.isSafeInteger(m.x) ||
@@ -248,12 +250,14 @@ function read(raw) {
       unlock[m.k] > v.level ||
       m.born > v.t ||
       m.busy > v.t - m.born ||
-      m.bag?.length > 18 ||
+      m.bag?.length > goods.length * 3 ||
       (!m.k && land(m.x, m.z) < 0) ||
       !nat(m.d) ||
       m.d > 3 ||
       !Array.isArray(m.bag) ||
       !m.bag.every(item) ||
+      (m.target !== undefined &&
+        !recipes.some(([k, , o]) => k === m.k && o === m.target)) ||
       (m.product !== undefined && (!item(m.product) || !recipe(m))) ||
       !m.bag.every(
         (i) =>
@@ -283,7 +287,8 @@ function recipe(m) {
   return recipes.find(
     ([k, need, product]) =>
       k === m.k &&
-      (m.product === undefined || m.product === product) &&
+      ((m.product ?? m.target) === undefined ||
+        (m.product ?? m.target) === product) &&
       need.every(
         (i) =>
           m.bag.filter((j) => i === j).length >=
@@ -295,5 +300,10 @@ function accepts(m, i) {
   if (m.k === 3) return true;
   if (m.k === 1 || m.k === 6) return m.out === null;
   if (m.bag.filter((j) => i === j).length >= 3) return false;
-  return recipes.some(([k, need]) => k === m.k && need.includes(i));
+  return recipes.some(
+    ([k, need, out]) =>
+      k === m.k &&
+      (m.target === undefined || m.target === out) &&
+      need.includes(i),
+  );
 }

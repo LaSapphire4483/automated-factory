@@ -1,6 +1,9 @@
+import { mapPicker } from "./mapPicker";
+import { randomSeed } from "./terrain";
 import "./style.css";
 import {
   createElement,
+  Dices,
   Map as MapIcon,
   FlaskConical,
   PackageCheck,
@@ -26,8 +29,9 @@ import {
   game,
   read,
   requirement,
+  partCount,
   key,
-  land,
+  fresh,
   names,
   price,
   unlock,
@@ -41,6 +45,7 @@ import {
 } from "./game";
 import { world } from "./world";
 const icons = {
+  Dices,
   Map: MapIcon,
   FlaskConical,
   PackageCheck,
@@ -70,7 +75,7 @@ const canvas = $("#bay"),
   dialog = $("dialog"),
   article = $("article");
 const prefix = "sunnybay-v1-";
-let g = game(),
+let g = game(fresh(randomSeed())),
   s = g.s,
   tool = -1,
   dir = 0,
@@ -110,7 +115,7 @@ function save(slot) {
 const view = init();
 function init() {
   try {
-    return world(canvas);
+    return world(canvas, g.region);
   } catch (e) {
     $("#toast").hidden = false;
     $("#toast").textContent = "3D 初始化失败，请启用 WebGL 2 和硬件加速后刷新";
@@ -119,13 +124,18 @@ function init() {
 }
 const img = (i) =>
   '<img draggable="false" alt="" src="' + view.thumbnails[i] + '">';
-const marks = view.centers.map(([x, z]) => {
-  const el = document.createElement("div"),
-    i = land(x, z);
-  el.innerHTML = img(i + 7) + goods[i];
-  $("#markers").append(el);
-  return { x, z, el };
-});
+let marks = [];
+function markers() {
+  for (const mark of marks) mark.el.remove();
+  marks = g.region.deposits.map(([x, z]) => {
+    const el = document.createElement("div"),
+      i = g.region.land(x, z);
+    el.innerHTML = img(i + names.length) + goods[i];
+    $("#markers").append(el);
+    return { x, z, el };
+  });
+}
+markers();
 const flow = new Map();
 function direction(d) {
   const [x, z] = dirs[d],
@@ -176,11 +186,12 @@ function labels() {
 const tips = [
   "开采铁矿、铜矿或石英",
   "沿箭头运输，可按住拖动铺设",
-  "熔炉投产锭或熔制玻璃",
+  "冶炼金属锭或熔制玻璃",
   "接收任意货物，自动换取资金与研究点",
   "2 份同类锭或玻璃 → 齿轮、线圈或镜片",
-  "组装电机、相机或航拍无人机",
+  "组装电机、智能车辆和机器人",
   "向前、右、左轮流送货，跳过堵塞出口",
+  "合金板、电路板、电池组和车架",
   "全额退回造价，机内货物会清空",
 ];
 function dock() {
@@ -196,13 +207,13 @@ function dock() {
         '" class="tool ' +
         (locked ? "locked" : "") +
         '"><kbd>' +
-        (k === 7 ? "X" : k + 1) +
+        (k === names.length ? "X" : k + 1) +
         "</kbd>" +
-        (k === 7 ? svg("Hammer") : img(k)) +
+        (k === names.length ? svg("Hammer") : img(k)) +
         name +
         (locked
           ? svg("LockKeyhole")
-          : k === 7
+          : k === names.length
             ? "<small>全额返还</small>"
             : "<strong>" + price[k] + "</strong>") +
         "</button>"
@@ -232,7 +243,7 @@ function choose(k) {
           svg("Mouse") +
           "滚轮缩放"
       : tips[tool] +
-        (tool < 7 && tool !== 3
+        (tool < names.length && tool !== 3
           ? '<button id="turn">' +
             svg("RotateCw") +
             ' R <span id="bearing">➜</span></button>'
@@ -257,6 +268,12 @@ function refresh() {
 function replace(state) {
   g = game(state);
   s = g.s;
+  view.switchIsland(g.region);
+  markers();
+  dir = 0;
+  view.home();
+  delete $("#inspect").dataset.id;
+  $$(".profit").forEach((el) => el.remove());
   history = [];
   elapsed = 0;
   protectedSave = false;
@@ -298,8 +315,18 @@ function inspect() {
         Math.round((m.busy / Math.max(1, s.t - m.born)) * 100) +
         "%"
       : "") +
-    (m.bag.length ? "<br>库存 " + m.bag.map((i) => goods[i]).join("、") : "") +
+    (m.bag.length
+      ? "<br>库存 " +
+        [...new Set(m.bag)]
+          .map((i) => goods[i] + " × " + m.bag.filter((j) => j === i).length)
+          .join("、")
+      : "") +
     (m.out !== null ? "<br>货物 " + goods[m.out] : "") +
+    (recipes.some(([k]) => k === m.k)
+      ? '<button id="spec">配方 · ' +
+        (goods[m.target] || "自动选择") +
+        " ›</button>"
+      : "") +
     '<div class="row">' +
     (m.k !== 3
       ? '<button class="primary" id="redirect">旋转 ' +
@@ -313,6 +340,7 @@ function inspect() {
   el.dataset.id = key(...selected);
   el.dataset.last = text;
   el.innerHTML = text;
+  if ($("#spec")) $("#spec").onclick = () => page("指定配方");
   $("#hide").onclick = () => choose(-1);
   if ($("#redirect"))
     $("#redirect").onclick = () => {
@@ -320,7 +348,7 @@ function inspect() {
       refresh();
     };
   $("#remove").onclick = () => {
-    g.build(m.x, m.z, 7, 0);
+    g.build(m.x, m.z, names.length, 0);
     choose(-1);
     refresh();
   };
@@ -338,7 +366,7 @@ function hud() {
   );
   const has = (k) => Object.values(s.map).some((m) => m.k === k);
   const ingot = s.sold[2] + s.sold[3] + s.sold[8],
-    part = s.sold[4] + s.sold[5] + s.sold[9];
+    part = partCount(s.sold);
   let title, steps;
   if (!total()) {
     title = "第一条生产线";
@@ -357,12 +385,19 @@ function hud() {
   } else if (s.level === 1) {
     title = "精密零件";
     steps = [
-      ["制造零件", s.made[4] + s.made[5] + s.made[9]],
+      ["制造零件", partCount(s.made)],
       ["出售零件 " + Math.min(part, 5) + " / 5", part >= 5],
       ["研究电机装配 " + Math.min(s.xp, 60) + " / 60", s.xp >= 60],
     ];
+  } else if (s.sold[6] >= 20 && s.level === 3 && s.sold[11] >= 10) {
+    title = s.sold[18] >= 5 && s.sold[19] >= 5 ? "晴湾工业大亨" : "智慧物流";
+    steps = [
+      ["组装控制器", s.made[16]],
+      ["交付无人货车 " + Math.min(s.sold[18], 5) + " / 5", s.sold[18] >= 5],
+      ["交付巡检机器人 " + Math.min(s.sold[19], 5) + " / 5", s.sold[19] >= 5],
+    ];
   } else if (s.sold[6] >= 20 && s.level === 3) {
-    title = s.sold[11] >= 10 ? "晴湾工业大亨" : "航拍订单";
+    title = "航拍订单";
     steps = [
       ["用石英制成玻璃和镜片", s.made[9]],
       ["镜片和铜锭组装相机", s.made[10]],
@@ -397,7 +432,48 @@ $("#fold").onclick = () => $("#mission").classList.toggle("folded");
 if (innerWidth < 680 || innerHeight < 520) $("#fold").click();
 function page(name) {
   $(".heading b").textContent = name;
-  if (name === "科技") {
+  if (name === "新地图") {
+    mapPicker(article, s.seed, (seed) => {
+      replace(fresh(seed));
+      dialog.close();
+      toast("新岛已生成 · 种子 " + seed);
+    });
+  } else if (name === "指定配方") {
+    const m = s.map[key(...selected)];
+    article.innerHTML =
+      "<p>指定后只接收配方需要的原料。正在加工的批次会先完成，已有库存保留。</p>" +
+      '<button data-output="" class="' +
+      (m.target === undefined ? "primary" : "") +
+      '">自动选择</button>' +
+      recipes
+        .filter(([k]) => k === m.k)
+        .map(
+          ([, need, out]) =>
+            '<div class="row"><span>' +
+            img(names.length + out) +
+            goods[out] +
+            "<br><small>" +
+            need.map((i) => goods[i]).join(" + ") +
+            '</small></span><button data-output="' +
+            out +
+            '" class="' +
+            (out === m.target ? "primary" : "") +
+            '">' +
+            (out === m.target ? "已选" : "选择") +
+            "</button></div>",
+        )
+        .join("");
+    $$("[data-output]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (b.dataset.output === "") delete m.target;
+          else m.target = Number(b.dataset.output);
+          dialog.close();
+          inspect();
+          save("auto");
+        }),
+    );
+  } else if (name === "科技") {
     article.innerHTML =
       "<p>出售货物获得研究点。加工越深入，单件回报越高。当前拥有 " +
       s.xp +
@@ -413,8 +489,8 @@ function page(name) {
             t +
             "<br><small>" +
             [
-              "解锁冲压机、分流器及三种零件",
-              "解锁组装厂、电机、相机与无人机",
+              "解锁冲压机、精工台与分流器",
+              "解锁组装厂及全部终端产品",
               "提升生产速度与传送速度",
             ][i] +
             '</small></div><button class="primary" ' +
@@ -452,7 +528,7 @@ function page(name) {
         .map(
           (n, i) =>
             '<div class="row"><span>' +
-            img(7 + i) +
+            img(names.length + i) +
             n +
             "</span><span>" +
             s.made[i] +
@@ -465,12 +541,12 @@ function page(name) {
         .join("");
   } else if (name === "手册") {
     article.innerHTML =
-      "<b>从矿床到发货站</b><p>用上方的北岸或南岸按钮寻找蓝色石英。把采矿机放在矿床上，沿出口箭头放传送带或加工设备，最后接发货站。不同原料可以从不同方向输入。</p><b>生产配方</b><p>设备按来料自动选配方。每种组装产品推荐使用独立的组装厂。以下为提速前的生产时间。</p>" +
+      "<b>在随机地图上开工</b><p>点击上方「换岛」预览种子，输入 0 可回到经典岛。先手动保存，可以保留原工厂。</p><b>从矿床到发货站</b><p>用上方的北岸或南岸按钮寻找蓝色石英。把采矿机放在矿床上，沿出口箭头放传送带或加工设备，最后接发货站。不同原料可以从不同方向输入。</p><b>生产配方</b><p>设备按来料自动选配方，也可空手点选设备指定配方。精工台可为相邻的精工台供料。例如用铁锭和铜锭做合金板，再配齿轮做车架。组装厂也能串联。完成航拍订单后，交付无人货车和巡检机器人各 5 台。以下为提速前的生产时间。</p>" +
       recipes
         .map(
           ([k, inputs, out, t]) =>
             '<div class="row"><span>' +
-            img(7 + out) +
+            img(names.length + out) +
             goods[out] +
             "</span><span>" +
             inputs.map((i) => goods[i]).join(" + ") +
@@ -481,10 +557,12 @@ function page(name) {
             " 秒</small></span></div>",
         )
         .join("") +
-      "<br><b>物流与操作</b><p>分流器依次尝试前、右、左。出口堵塞时检查方向、配方和下游库存。拆除返还全款，清空机内货物。</p><p>空手点设备查看或旋转。1–7 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，M 查看全岛，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
+      "<br><b>物流与操作</b><p>分流器依次尝试前、右、左。出口堵塞时检查方向、配方和下游库存。拆除返还全款，清空机内货物。</p><p>空手点设备查看或旋转。1–8 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，M 查看全岛，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
   } else {
     article.innerHTML =
-      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">晴湾工厂 · v0.2<button class="danger" id="reset">重新开始</button></div>';
+      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">v0.3 · 种子 ' +
+      s.seed +
+      '<button class="danger" id="reset">原岛重开</button></div>';
     $("#save").onclick = () => {
       save("manual");
       dialog.close();
@@ -510,7 +588,7 @@ function page(name) {
     };
     $("#reset").onclick = () => {
       if (confirm("重置当前岛屿？手动存档将保留。")) {
-        replace(game().s);
+        replace(fresh(s.seed));
         dialog.close();
       }
     };
@@ -572,8 +650,8 @@ window.addEventListener("keydown", (e) => {
   if (k === "q" || k === "e") camera(() => view.spin(k === "q" ? -0.32 : 0.32));
   if (k === "m") camera(() => view.region("all"));
   if (k === "h") camera(view.home);
-  if (k === "x") choose(7);
-  if (/^[1-7]$/.test(k)) choose(+k - 1);
+  if (k === "x") choose(names.length);
+  if (/^[1-8]$/.test(k)) choose(+k - 1);
 });
 function tile(e) {
   if (tool === 0) {
@@ -589,14 +667,14 @@ function tile(e) {
         return [x, z];
     }
   }
-  return view.pick(e.clientX, e.clientY, tool === -1 || tool === 7);
+  return view.pick(e.clientX, e.clientY, tool === -1 || tool === names.length);
 }
 function place(at) {
   if (tool === -1) {
     selected = s.map[key(...at)] ? at : null;
     labels();
-    if (!selected && land(...at) >= 0)
-      toast(goods[land(...at)] + "矿床 · 选择采矿机开采");
+    if (!selected && g.region.land(...at) >= 0)
+      toast(goods[g.region.land(...at)] + "矿床 · 选择采矿机开采");
     inspect();
   } else {
     const err = g.build(...at, tool, dir);

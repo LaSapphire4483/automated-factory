@@ -86,7 +86,16 @@ export function machine(k) {
   const g = group(),
     rotor = group(g);
   const box = (...args) => part(g, ...args);
-  const color = [gold, navy, 0xf36137, teal, 0x478afa, 0x9564de, 0xf6a12a][k];
+  const color = [
+    gold,
+    navy,
+    0xf36137,
+    teal,
+    0x478afa,
+    0x9564de,
+    0xf6a12a,
+    0xe8558c,
+  ][k];
   if (k === 1 || k === 6) {
     box(navy, 0, 0.125, 0, 1, 0.15, 0.72, "soft");
     for (let i of [-1, 1]) {
@@ -163,6 +172,26 @@ export function machine(k) {
       }
       for (let z of [-0.15, 0, 0.15])
         box(gold, 0.412, 0.61, z, 0.03, 0.13, 0.08);
+    } else if (k === 7) {
+      box(color, 0, 0.61, 0, 0.88, 0.15, 0.83, "soft");
+      box(navy, 0, 0.73, 0, 0.71, 0.12, 0.71, "round");
+      part(rotor, teal, 0, 0.82, 0, 0.62, 0.1, 0.62, "round");
+      for (let j = 0; j < 4; j++)
+        part(
+          rotor,
+          snow,
+          0.22 * Math.sin(j * 1.57),
+          0.91,
+          0.22 * Math.cos(j * 1.57),
+          0.11,
+          0.12,
+          0.11,
+          "soft",
+        );
+      box(navy, -0.33, 0.98, -0.3, 0.12, 0.63, 0.12, "soft");
+      box(color, -0.14, 1.24, -0.13, 0.6, 0.14, 0.17, "soft").rotation.y =
+        -0.78;
+      box(gold, 0, 1.13, 0, 0.17, 0.19, 0.17, "taper");
     } else if (k === 3) {
       box(teal, 0, 0.63, 0, 0.93, 0.18, 0.92, "soft");
       for (let i of [-1, 1]) box(0x218a86, i * 0.2, 0.76, 0, 0.05, 0.12, 0.54);
@@ -185,6 +214,56 @@ export function machine(k) {
 }
 export function cargo(i) {
   const g = group();
+  if (i >= 12) {
+    const box = (...args) => part(g, ...args);
+    if (i === 12 || i === 13) {
+      box(i === 12 ? 0xa0adc1 : teal, 0, 0, 0, 0.38, 0.1, 0.3, "soft");
+      for (let z of [-0.1, 0, 0.1])
+        box(i === 12 ? snow : gold, 0, 0.06, z, 0.31, 0.02, 0.025);
+      if (i === 13) box(navy, 0, 0.092, 0, 0.16, 0.07, 0.15, "soft");
+    } else if (i === 14) {
+      for (let x of [-0.08, 0.08]) {
+        box(x > 0 ? orange : teal, x, 0, 0, 0.15, 0.3, 0.15, "round");
+        box(navy, x, 0.16, 0, 0.08, 0.04, 0.08, "round");
+      }
+    } else if (i === 16) {
+      box(navy, 0, 0, 0, 0.3, 0.17, 0.3, "soft");
+      box(0x54e5fe, 0, 0.09, 0, 0.19, 0.04, 0.19, "soft");
+      for (let x of [-0.16, 0.16])
+        for (let z of [-0.09, 0, 0.09]) box(gold, x, 0, z, 0.08, 0.07, 0.04);
+    } else if (i === 19) {
+      box(snow, 0, -0.05, 0, 0.22, 0.22, 0.18, "soft");
+      box(teal, 0, 0.12, 0, 0.35, 0.18, 0.22, "soft");
+      box(navy, 0, 0.12, 0.11, 0.28, 0.11, 0.03, "soft");
+      for (let x of [-0.074, 0.074]) box(gold, x, 0.12, 0.13, 0.04, 0.04, 0.02);
+      for (let x of [-0.13, 0.13])
+        box(navy, x, -0.13, 0, 0.07, 0.14, 0.16, "soft");
+    } else {
+      box(navy, 0, -0.04, 0, 0.41, 0.08, 0.21, "soft");
+      for (let x of [-0.13, 0.13])
+        for (let z of [-0.117, 0.117])
+          box(navy, x, -0.08, z, 0.11, 0.07, 0.11, "round").rotation.x =
+            Math.PI / 2;
+      if (i === 15) {
+        for (let z of [-0.08, 0.08]) box(gold, 0, 0.013, z, 0.4, 0.05, 0.04);
+      } else {
+        box(
+          i === 17 ? orange : teal,
+          -0.07,
+          0.081,
+          0,
+          0.26,
+          0.18,
+          0.22,
+          "soft",
+        );
+        box(snow, 0.137, 0.065, 0, 0.14, 0.14, 0.2, "soft");
+        box(0x4899c4, 0.14, 0.09, 0, 0.15, 0.058, 0.21);
+        if (i === 18) box(gold, 0.14, 0.17, 0, 0.09, 0.06, 0.09, "round");
+      }
+    }
+    return g;
+  }
   if (i === 7) {
     for (let j = -1; j <= 1; j++)
       part(
