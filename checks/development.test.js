@@ -150,3 +150,29 @@ test("storage and logistics apply to belts, splitters and in-flight deliveries",
   assert.ok(a.p > 1.5 / 8);
   assert.deepEqual(reload(s).s, s);
 });
+
+test("maxed projects can award ongoing port honors with separate opt-in and independent thresholds", () => {
+  const g = mature(),
+    s = g.s,
+    d = s.development;
+  assert.ok(g.purchase("fund"));
+  assert.ok(g.purchase("patent"));
+  d.storage = maxStage;
+  assert.equal(g.purchase("fund"), undefined);
+  assert.ok(g.purchase("patent"));
+  assert.equal(d.stars, 1);
+  d.logistics = maxStage;
+  d.auto = true;
+  g.build(-11, -4, 0, 1);
+  g.build(-11, -3, 3, 0);
+  s.cash = d.keepCash + 200000;
+  s.xp = d.keepXp + 10000;
+  for (let i = 0; i < 35; i++) g.tick();
+  assert.equal(d.stars, 1);
+  d.sponsor = true;
+  for (let i = 0; i < 70; i++) g.tick();
+  assert.equal(d.stars, 4);
+  assert.equal(s.cash, d.keepCash + 3 * s.sold[0]);
+  assert.equal(s.xp, d.keepXp + s.sold[0]);
+  assert.deepEqual(reload(s).s, s);
+});

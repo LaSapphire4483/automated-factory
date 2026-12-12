@@ -1,6 +1,13 @@
 import * as T from "three";
 import { part, group, batch, navy, snow, gold, teal } from "./models";
-import { firstX, plotWidth, halfDepth, bridges, sides } from "./development";
+import {
+  starsShown,
+  firstX,
+  plotWidth,
+  halfDepth,
+  bridges,
+  sides,
+} from "./development";
 
 // Four metres of salt-weathered concrete. The stamped joints are aligned
 // to pairs of cells, with a separate fine grid only visible in build mode.
@@ -43,6 +50,31 @@ export function piers(scene, region) {
     frame = group(root),
     grid = group(root),
     depth = halfDepth * 2 + 1;
+  const awards = [];
+  // Star insignia below each plot number. All stamps of one tier share a
+  // material and switch together, without rebuilding the pier or the island.
+  const emblem = document.createElement("canvas");
+  emblem.width = emblem.height = 128;
+  const brush = emblem.getContext("2d");
+  brush.fillStyle = "#ffcd49";
+  brush.strokeStyle = "#b8751b";
+  brush.lineJoin = "round";
+  brush.lineWidth = 7;
+  for (let n = 0; n < 10; n++) {
+    const r = n % 2 ? 26 : 57,
+      a = (n * Math.PI) / 5;
+    brush.lineTo(64 + Math.sin(a) * r, 64 - Math.cos(a) * r);
+  }
+  brush.closePath();
+  brush.fill();
+  brush.stroke();
+  const mark = new T.CanvasTexture(emblem);
+  mark.colorSpace = T.SRGBColorSpace;
+  const stamp = new T.MeshBasicMaterial({
+    map: mark,
+    transparent: true,
+    depthWrite: false,
+  });
   const stone = concrete();
   const floor = new T.MeshStandardMaterial({ map: stone, roughness: 0.88 });
   function panel(w, h, x, z, material, y = 0) {
@@ -56,6 +88,7 @@ export function piers(scene, region) {
     mesh.position.set(x, y, z);
     mesh.receiveShadow = true;
     root.add(mesh);
+    return mesh;
   }
   function lines(x, z, w, h) {
     for (let i = 0; i <= w; i++)
@@ -92,7 +125,14 @@ export function piers(scene, region) {
         opacity: 0.31,
         depthWrite: false,
       });
-      for (const z of [-18, 0, 18]) panel(4.8, 1.5, x, z, mat, 0.004);
+      for (const z of [-18, 0, 18]) {
+        panel(4.8, 1.5, x, z, mat, 0.004);
+        awards.push(
+          [0, -1, 1, -2, 2].map((i) =>
+            panel(0.68, 0.68, x + 0.8 * i, z + 1.15, stamp, 0.004),
+          ),
+        );
+      }
     }
     function trim(x, z, along, length) {
       const strip = (color, y, thick, wide) =>
@@ -149,8 +189,17 @@ export function piers(scene, region) {
   }
   batch(frame);
   batch(grid);
+  let last = -1;
   return {
     grid,
+    updateStars(n) {
+      if (n === last) return false;
+      last = n;
+      const count = starsShown(n);
+      for (const strip of awards)
+        strip.forEach((mesh, i) => (mesh.visible = i < count));
+      return true;
+    },
     dispose() {
       scene.remove(root);
       const materials = new Set();

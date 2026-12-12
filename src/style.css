@@ -1060,10 +1060,13 @@ nav [data-page="运输"] svg {
 }
 .jumps button {
   flex: 1;
+  padding: 7px 3px;
+}
+.port .jumps button {
   padding: 8px 5px;
   color: #12675e;
 }
-.jumps button:first-child {
+.port .jumps button:first-child {
   color: #526e86;
   background: #e5eff8;
 }
@@ -1085,7 +1088,11 @@ nav [data-page="运输"] svg {
   gap: 8px;
   cursor: pointer;
 }
-#autoInvest {
+#surplus .toggle + .toggle {
+  margin-top: 8px;
+}
+#autoInvest,
+#sponsor {
   width: 19px;
   height: 19px;
   margin: 0;

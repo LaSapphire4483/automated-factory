@@ -70,6 +70,8 @@ try {
     storage: 1,
     logistics: 1,
     auto: true,
+    stars: 0,
+    sponsor: false,
     keepCash: 999999,
     keepXp: 30000,
   });
@@ -89,6 +91,51 @@ try {
   await page.mouse.click(208, 362);
   await page.waitForSelector("#inspect:not([hidden])");
   assert.match(await page.innerText("#inspect"), /熔炉/);
+  // Load a second save with different plot boundaries and a working belt bridge.
+  const full = game(fresh(42));
+  Object.assign(full.s, { cash: 950000, xp: 100000, level: 3 });
+  Object.assign(full.s.development, {
+    logistics: 30,
+    storage: 30,
+    stars: 48,
+    west: 2,
+    east: 2,
+  });
+  const put = (x, z, k, d = 2) =>
+    assert.equal(full.build(x, z, k, d), undefined);
+  put(-11, -4, 0, 1);
+  for (let z = -3; z <= 0; z++) put(-11, z, 1, 1);
+  for (let x = -11; x >= -20; x--) put(x, 1, 1);
+  put(-21, 1, 2);
+  put(-22, 1, 1);
+  put(-23, 1, 4);
+  put(-24, 1, 3);
+  for (let n = 0; n < 450; n++) full.tick();
+  assert.ok(full.s.sold[4] > 0);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.evaluate(
+    (save) => localStorage.setItem("sunnybay-v1-manual", save),
+    JSON.stringify(full.s),
+  );
+  page.on("dialog", (d) => d.accept());
+  await click('[data-page="设置"]');
+  await click("#load");
+  await open();
+  await click('[data-jump="-18"]');
+  await shot("operating");
+  await open();
+  await click('[data-tab="research"]');
+  await click("#sponsor");
+  await click('[data-buy="fund"]');
+  await click('[data-buy="patent"]');
+  assert.ok(await page.isChecked("#sponsor"));
+  assert.equal((await state()).development.stars, 50);
+  assert.equal((await state()).cash, full.s.cash - 100000);
+  assert.equal((await state()).xp, full.s.xp - 10000);
+  await shot("honors");
+  await click('[data-tab="land"]');
+  await click('[data-jump="79"]');
+  await shot("stars");
   assert.deepEqual(errors, []);
   console.log("Expansion, upgrade, mobile navigation and reload OK");
 } finally {

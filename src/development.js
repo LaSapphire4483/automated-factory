@@ -28,6 +28,8 @@ export function development() {
     storage: 0,
     logistics: 0,
     auto: false,
+    stars: 0,
+    sponsor: false,
     keepCash: 50000,
     keepXp: 5000,
   };
@@ -47,6 +49,11 @@ export function validateDevelopment(s) {
     !valid(d.storage, maxStage) ||
     !valid(d.logistics, maxStage) ||
     typeof d.auto !== "boolean" ||
+    typeof d.sponsor !== "boolean" ||
+    !valid(d.stars) ||
+    ((d.stars || d.sponsor) &&
+      d.storage !== maxStage &&
+      d.logistics !== maxStage) ||
     !valid(d.keepCash) ||
     !valid(d.keepXp) ||
     (s.level !== 3 && (d.storage || d.logistics || d.auto))
@@ -74,6 +81,11 @@ export function factoryRegion(seed, layout, dev = development()) {
 export function quote(s, id) {
   const d = s.development;
   if (sides.includes(id)) return d[id] < 2 ? plots[d.west + d.east] : null;
+  if (d.stars < Number.MAX_SAFE_INTEGER) {
+    if (id === "fund" && d.storage === maxStage) return { cash: 100000, xp: 0 };
+    if (id === "patent" && d.logistics === maxStage)
+      return { cash: 0, xp: 10000 };
+  }
   if (id === "storage" && d.storage < maxStage)
     return { cash: 6000 * (d.storage + 1), xp: 0 };
   if (id === "logistics" && d.logistics < maxStage)
@@ -87,14 +99,19 @@ export function invest(s, id) {
   if (s.cash < price.cash || s.xp < price.xp) return "金币或研究点不足";
   s.cash -= price.cash;
   s.xp -= price.xp;
-  s.development[id]++;
+  if (id === "fund" || id === "patent") s.development.stars++;
+  else s.development[id]++;
 }
 
 // Automation is opt-in. Never purchase land or spend the reserved balance.
 export function reinvest(s) {
   const d = s.development;
   if (!d.auto || s.level !== 3) return;
-  for (const id of ["storage", "logistics"]) {
+  const orders = [
+    d.sponsor && d.storage === maxStage ? "fund" : "storage",
+    d.sponsor && d.logistics === maxStage ? "patent" : "logistics",
+  ];
+  for (const id of orders) {
     const cost = quote(s, id);
     if (!cost) continue;
     if (cost.cash && s.cash - cost.cash < d.keepCash) continue;
@@ -102,3 +119,6 @@ export function reinvest(s) {
     invest(s, id);
   }
 }
+
+export const milestones = [1, 5, 10, 25, 50];
+export const starsShown = (n) => milestones.filter((goal) => n >= goal).length;

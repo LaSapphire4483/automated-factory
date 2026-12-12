@@ -350,7 +350,8 @@ export function world(canvas, regionMap) {
   }
   function draw(s, time, tool, dir, hover, selected, frac) {
     const building = tool >= 0;
-    if (grid.visible !== building) cache.invalidate();
+    if (platforms.updateStars(s.development.stars) || grid.visible !== building)
+      cache.invalidate();
     platforms.grid.visible = grid.visible = building;
     const at = hover || selected;
     cursor.visible = !!at;
