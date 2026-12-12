@@ -100,3 +100,24 @@ test("v0.4 factory keeps layout and gains a single carrier, reject invalid route
   save.fleet[0].to = "1,1";
   assert.throws(() => read(JSON.stringify(save)));
 });
+test("air and ground pickups share one output without duplicating a sale", () => {
+  const g = game();
+  g.s.cash = 1800;
+  g.s.level = 2;
+  g.build(0, 0, 5, 0);
+  g.s.map["0,0"].bag = [10, 6];
+  g.reserve(11);
+  run(g, 50);
+  g.build(-4, -2, 0, 0);
+  g.build(-3, -2, 3, 0);
+  g.build(6, -2, 3, 0);
+  assert.equal(g.route(1, "-4,-2", "6,-2"), undefined);
+  run(g, 500);
+  const u = g.s.fleet[1];
+  assert.ok(u.delivered > 0);
+  assert.equal(g.s.map["6,-2"].n, u.delivered);
+  assert.ok(g.s.map["-3,-2"].n > 0);
+  assert.equal(g.s.sold[0] + Number(u.cargo === 0), g.s.made[0]);
+  assert.equal(g.s.xp, g.s.sold[0]);
+  assert.deepEqual(read(JSON.stringify(g.s)), g.s);
+});
