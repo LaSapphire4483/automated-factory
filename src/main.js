@@ -766,6 +766,7 @@ function page(name, research = false) {
 }
 $$("[data-page]").forEach((b) => (b.onclick = () => page(b.dataset.page)));
 dialog.addEventListener("close", () => {
+  view.requestDraw();
   if ($(".heading b").textContent === "运输") {
     save("auto");
     hud();
@@ -858,6 +859,7 @@ function place(at) {
       const error = g.route(dispatch.index, dispatch.from, id);
       if (error) return toast(error);
       choose(-1);
+      view.requestDraw();
       toast("航线已启用 · 自动往返运输");
       save("auto");
     }

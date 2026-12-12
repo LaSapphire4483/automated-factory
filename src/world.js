@@ -1,10 +1,9 @@
 import { piers } from "./piers";
-import { transportFactor } from "./development";
-import { footprintShadow } from "./finish";
+import { production } from "./production";
 import { flights } from "./flights";
 import { backdrop, moving } from "./backdrop";
 import * as T from "three";
-import { dirs, key, names, recipe, goods as products, bounds } from "./game";
+import { key, names, goods as products, bounds } from "./game";
 import { group, part, machine, cargo, arrow } from "./models";
 import { island } from "./island";
 function lights(scene) {
@@ -42,8 +41,8 @@ export function world(canvas, regionMap) {
   const center = new T.Vector3();
   const ray = new T.Raycaster(),
     plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
-  const models = new Map(),
-    goods = Array.from({ length: products.length }, (_, i) => cargo(i));
+  let map = {};
+  const goods = Array.from({ length: products.length }, (_, i) => cargo(i));
   const drawFlights = flights(scene, goods);
   const machines = Array.from({ length: names.length }, (_, i) => machine(i).g);
   const thumbnails = [];
@@ -79,6 +78,7 @@ export function world(canvas, regionMap) {
   const cache = backdrop(renderer, scene, cam);
   renderer.shadowMap.autoUpdate = false;
   const sunlight = lights(scene);
+  sunlight.shadow.camera.layers.enable(2);
   let terrainRoot = group(scene);
   let { grid, show, animate, dispose } = island(terrainRoot, regionMap.island);
   let platforms = piers(scene, regionMap);
@@ -133,8 +133,14 @@ export function world(canvas, regionMap) {
     return clone;
   });
   moving(cursor);
-  let angle, pitch, span, width, height;
+  let angle,
+    pitch,
+    span,
+    width,
+    height,
+    project = true;
   function update() {
+    project = true;
     cache.invalidate();
     const shadowX = Math.round(center.x / 24) * 24;
     if (sunlight.target.position.x !== shadowX) {
@@ -239,14 +245,36 @@ export function world(canvas, regionMap) {
   function pick(x, y, building = false) {
     const p = hit(x, y);
     if (building) {
-      const hitModel = ray.intersectObjects(
-        [...models.values()].map((v) => v.g),
-      )[0];
-      if (hitModel) {
-        let g = hitModel.object;
-        while (g.parent !== scene) g = g.parent;
-        return [g.position.x, g.position.z];
-      }
+      // A vertical machine can project several tiles back at a low pitch.
+      // Only test the few cells below the ray, using shared picking models.
+      const h = 1.8 / ray.ray.direction.y;
+      const x1 = p.x + ray.ray.direction.x * h,
+        z1 = p.z + ray.ray.direction.z * h;
+      let nearest = Infinity,
+        chosen;
+      for (
+        let u = Math.floor(Math.min(x1, p.x));
+        u <= Math.ceil(Math.max(x1, p.x));
+        u++
+      )
+        for (
+          let v = Math.floor(Math.min(z1, p.z));
+          v <= Math.ceil(Math.max(z1, p.z));
+          v++
+        ) {
+          const m = map[key(u, v)];
+          if (!m) continue;
+          const obj = pickers[m.k];
+          obj.position.set(u, 0, v);
+          obj.rotation.y = (-m.d * Math.PI) / 2;
+          obj.updateMatrixWorld(true);
+          const first = ray.intersectObject(obj)[0];
+          if (first && first.distance < nearest) {
+            chosen = [u, v];
+            nearest = first.distance;
+          }
+        }
+      if (chosen) return chosen;
     }
     return [Math.round(p.x), Math.round(p.z)];
   }
@@ -304,56 +332,59 @@ export function world(canvas, regionMap) {
     depthWrite: false,
     opacity: 0.69,
   });
+  const pickers = machines.map((o) => o.clone());
+  const factory = production(scene, machines, goods, vapour);
+  let previousTime,
+    previousTool,
+    previousDir,
+    previousCell,
+    redraw = true;
   function sync(s) {
-    for (const [id, { g, m, load }] of models)
-      if (m !== s.map[id]) {
-        scene.remove(g, load);
+    // Buildings can be deleted in place. Remember the old IDs separately.
+    for (const id of occupied)
+      if (!s.map[id]) {
         show(id, true);
-        models.delete(id);
+        occupied.delete(id);
       }
-    for (const [id, m] of Object.entries(s.map)) {
-      if (!models.has(id)) {
-        const model = machine(m.k);
-        model.g.add(footprintShadow(m.k));
-        moving(model.rotor);
-        if (m.k === 2) {
-          model.steam = group(model.g, -0.18, 1.28, 0);
-          for (let i = 0; i < 8; i++) {
-            const puff = new T.Sprite(vapour);
-            model.steam.add(puff);
-          }
-          moving(model.steam);
-        }
-        model.g.position.set(m.x, 0, m.z);
-        scene.add(model.g);
+    map = s.map;
+    for (const id in map)
+      if (!occupied.has(id)) {
+        occupied.add(id);
         show(id, false);
-        models.set(id, { ...model, m, load: group(scene) });
       }
-      const model = models.get(id).g;
-      model.rotation.y = (-m.d * Math.PI) / 2;
-      // Reopen side rails on bends and merges when adjacent outputs change.
-      if (m.k === 1)
-        for (const side of [-1, 1]) {
-          const d = (m.d + side + 4) % 4;
-          const [dx, dz] = dirs[d];
-          const source = s.map[key(m.x + dx, m.z + dz)];
-          const open =
-            !!source &&
-            source.k !== 3 &&
-            (source.k === 6 ? source.d !== d : source.d === (d + 2) % 4);
-          model.getObjectByName("link" + side).visible = open;
-          model.getObjectByName("rail" + side).visible = !open;
-        }
-    }
+    factory.sync(map);
+    project = true;
     renderer.shadowMap.needsUpdate = true;
     cache.invalidate();
   }
+  const occupied = new Set();
   function draw(s, time, tool, dir, hover, selected, frac) {
+    const at = hover || selected;
+    const cell = at ? key(...at) : null;
+    if (
+      !redraw &&
+      !project &&
+      !cache.dirty &&
+      time === previousTime &&
+      previousTool === tool &&
+      previousDir === dir &&
+      cell === previousCell
+    )
+      return;
+    previousTime = time;
+    previousTool = tool;
+    previousDir = dir;
+    previousCell = cell;
+    redraw = false;
+    if (project) {
+      factory.project(cam, map, height / span);
+      project = false;
+    }
     const building = tool >= 0;
     if (platforms.updateStars(s.development.stars) || grid.visible !== building)
       cache.invalidate();
     platforms.grid.visible = grid.visible = building;
-    const at = hover || selected;
+
     cursor.visible = !!at;
     if (at) {
       const [x, z] = at,
@@ -377,51 +408,15 @@ export function world(canvas, regionMap) {
       });
     }
     animate(time);
-    for (const { m, rotor, load, steam } of models.values()) {
-      if (steam) {
-        steam.visible = !!recipe(m) && m.out === null;
-        steam.children.forEach((p, i) => {
-          const f = (time * 0.73 + i * 0.125) % 1;
-          p.position.set(
-            0.37 * f * f,
-            0.05 + 0.86 * f,
-            (i % 2 ? 0.18 : -0.18) + 0.058 * Math.sin(7 * f + i),
-          );
-          p.scale.setScalar((0.28 + 0.36 * f) * Math.sin(Math.PI * f));
-        });
-      }
-      if ((m.k === 0 || (m.k === 7 && recipe(m))) && m.out === null)
-        rotor.rotation.y = time * 4;
-      if ((m.k === 4 || m.k === 5) && recipe(m) && m.out === null)
-        rotor.position.y = -0.13 * (1 - Math.cos(m.p * 6.28));
-      load.visible = m.out !== null;
-      if (load.visible) {
-        if (load.userData.type !== m.out) {
-          load.clear();
-          load.add(goods[m.out].clone());
-          moving(load);
-          load.userData.type = m.out;
-        }
-        const belt = m.k === 1 || m.k === 6;
-        const t =
-          Math.min(
-            1,
-            m.p + (frac * transportFactor(s) * (s.level === 3 ? 1.5 : 1)) / 8,
-          ) - 0.5;
-        const [a, b] = dirs[(t < 0 ? m.from : null) ?? m.d];
-        load.position.set(
-          m.x + (belt ? t : 0.46) * a,
-          belt ? 0.4 : 0.34,
-          m.z + (belt ? t : 0.46) * b,
-        );
-        load.rotation.y = time;
-      }
-    }
+    factory.animate(s, time, frac);
     drawFlights(s, time, frac);
     cache.draw(quality);
   }
   return {
     thumbnails,
+    requestDraw() {
+      redraw = true;
+    },
     setQuality,
     get quality() {
       return quality;

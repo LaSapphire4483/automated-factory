@@ -84,6 +84,9 @@ export function backdrop(renderer, scene, camera) {
   const size = new T.Vector2();
   renderer.autoClear = false;
   return {
+    get dirty() {
+      return dirty;
+    },
     invalidate() {
       dirty = true;
     },

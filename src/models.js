@@ -294,12 +294,13 @@ function combineFixed(g) {
     g.add(mesh);
   }
 }
-export function machine(k) {
-  if (!templates.has(k)) templates.set(k, makeMachine(k));
-  const g = templates.get(k).clone();
+export function machine(k, compact = false) {
+  const id = compact ? "small" + k : k;
+  if (!templates.has(id)) templates.set(id, makeMachine(k, compact));
+  const g = templates.get(id).clone();
   return { g, rotor: g.getObjectByName("rotor") };
 }
-function makeMachine(k) {
+function makeMachine(k, compact) {
   const g = group(),
     rotor = group(g);
   const box = (...args) => part(g, ...args);
@@ -447,7 +448,14 @@ function makeMachine(k) {
     }
     if (k !== 3) arrow(g, 0.57, 0.37, navy);
   }
-  fittings(g, k, rotor, color);
+  if (!compact) fittings(g, k, rotor, color);
+  else
+    g.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.geometry === shape("soft") || o.geometry === shape("trim"))
+        o.geometry = shape("box");
+      if (o.geometry === shape("round")) o.geometry = shape("fastener");
+    });
   rotor.name = "rotor";
   combineFixed(g);
   return g;

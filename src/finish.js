@@ -55,7 +55,14 @@ const contact = new T.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   vertexShader: `varying vec2 at;
- void main(){at=(uv-.5)*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ void main(){
+   at=(uv-.5)*2.;
+   vec4 p=vec4(position,1.);
+   #ifdef USE_INSTANCING
+   p=instanceMatrix*p;
+   #endif
+   gl_Position=projectionMatrix*modelViewMatrix*p;
+ }`,
   fragmentShader: `varying vec2 at;
  void main(){
    vec2 p=abs(at);
