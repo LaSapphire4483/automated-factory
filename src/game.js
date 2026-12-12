@@ -1,3 +1,11 @@
+import {
+  carrier,
+  recall,
+  assign,
+  advance,
+  validateFleet,
+  aircraft,
+} from "./fleet.js";
 import { terrain, dirs, key, land } from "./terrain.js";
 export { bounds, deposits } from "./terrain.js";
 const names = [
@@ -94,6 +102,8 @@ function fresh(seed = 0, layout = seed === 0 ? 3 : 5) {
     sold: Array(goods.length).fill(0),
     made: Array(goods.length).fill(0),
     map: {},
+    fleet: [carrier(19)],
+    reserve: [],
   };
 }
 const costs = [20, 60, 100];
@@ -129,6 +139,7 @@ function game(initial = fresh()) {
     if (k === names.length) {
       if (!s.map[id]) return "这里没有设备";
       s.cash += price[s.map[id].k];
+      for (const u of s.fleet) if (u.from === id || u.to === id) recall(u);
       delete s.map[id];
       return;
     }
@@ -160,7 +171,63 @@ function game(initial = fresh()) {
     s.level++;
     return true;
   }
+  function release(m) {
+    if (m.k === 1 || m.k === 6) m.n++;
+    m.out = null;
+    m.p = 0;
+  }
+  function route(index, from, to) {
+    if (!Object.hasOwn(s.map, from) || !Object.hasOwn(s.map, to))
+      return "请选择已建造的设备";
+    const a = s.map[from],
+      b = s.map[to];
+    if (!a.k && !compatible(b, land(a.x, a.z))) return "目标不接受该矿石";
+    if (a.target !== undefined && !compatible(b, a.target))
+      return "目标不接受指定的产品";
+    if (
+      a.k !== 0 &&
+      a.k !== 1 &&
+      a.k !== 6 &&
+      a.k !== 3 &&
+      !recipes.some(([k, , i]) => k === a.k && compatible(b, i))
+    )
+      return "两台设备的配方不匹配";
+    return assign(s, index, from, to, compatible);
+  }
+  function enlist(m) {
+    const i = s.reserve.indexOf(m.out);
+    if (i < 0 || m.k !== 5) return;
+    s.reserve.splice(i, 1);
+    s.fleet.push(carrier(m.out));
+    release(m);
+  }
+  function reserve(kind) {
+    if (!aircraft.includes(kind)) return;
+    if (s.reserve.includes(kind)) {
+      s.reserve = s.reserve.filter((i) => i !== kind);
+      return;
+    }
+    s.reserve.push(kind);
+    const ready = Object.values(s.map).find((m) => m.k === 5 && m.out === kind);
+    if (ready) enlist(ready);
+  }
   function tick(onSale) {
+    function receive(b, i, d) {
+      if (b.k === 3) {
+        s.cash += value[i];
+        onSale?.(b, value[i]);
+        s.sold[i]++;
+        s.xp += [
+          1, 1, 3, 3, 6, 6, 15, 1, 3, 7, 12, 32, 6, 12, 14, 16, 24, 32, 85, 50,
+          1, 2, 2, 3, 4, 4, 7, 8, 10, 15, 18, 23, 55, 110,
+        ][i];
+        b.n++;
+      } else if (b.k === 1 || b.k === 6) {
+        b.out = i;
+        b.p = 0;
+        b.from = d;
+      } else b.bag.push(i);
+    }
     s.t++;
     let all = Object.values(s.map),
       speed = s.level === 3 ? 1.5 : 1;
@@ -187,8 +254,10 @@ function game(initial = fresh()) {
       m.p = 1;
       m.n++;
       s.made[m.out]++;
+      if (m.k === 5) enlist(m);
     }
     // Only items ready at the start of dispatch can cross a tile this tick.
+    advance(s, accepts, receive, release);
     let ready = all.filter((m) => m.out !== null && m.p >= 1);
     for (let a = 0; a < ready.length; a++) {
       let m = ready[(a + s.t) % ready.length],
@@ -199,29 +268,14 @@ function game(initial = fresh()) {
         let [dx, dz] = dirs[d],
           b = s.map[key(m.x + dx, m.z + dz)];
         if (!b || !accepts(b, i)) continue;
-        if (b.k === 3) {
-          s.cash += value[i];
-          onSale?.(b, value[i]);
-          s.sold[i]++;
-          s.xp += [
-            1, 1, 3, 3, 6, 6, 15, 1, 3, 7, 12, 32, 6, 12, 14, 16, 24, 32, 85,
-            50, 1, 2, 2, 3, 4, 4, 7, 8, 10, 15, 18, 23, 55, 110,
-          ][i];
-          b.n++;
-        } else if (b.k === 1 || b.k === 6) {
-          b.out = i;
-          b.p = 0;
-          b.from = d;
-        } else b.bag.push(i);
+        receive(b, i, d);
         if (m.k === 6) m.turn = (side + 1) % 3;
-        if (m.k === 1 || m.k === 6) m.n++;
-        m.out = null;
-        m.p = 0;
+        release(m);
         break;
       }
     }
   }
-  return { s, build, study, tick, region };
+  return { s, build, study, tick, region, route, reserve };
 }
 export {
   names,
@@ -309,6 +363,7 @@ function read(raw) {
     )
       throw Error("设备数据错误");
   }
+  validateFleet(v);
   return v;
 }
 function recipe(m) {
@@ -328,6 +383,10 @@ function accepts(m, i) {
   if (m.k === 3) return true;
   if (m.k === 1 || m.k === 6) return m.out === null;
   if (m.bag.filter((j) => i === j).length >= 3) return false;
+  return compatible(m, i);
+}
+function compatible(m, i) {
+  if ([1, 3, 6].includes(m.k)) return true;
   return recipes.some(
     ([k, need, out]) =>
       k === m.k &&
