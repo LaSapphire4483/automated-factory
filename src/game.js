@@ -9,8 +9,21 @@ const names = [
 ];
 const price = [120, 10, 150, 60, 180, 320, 80],
   unlock = [0, 0, 0, 0, 1, 2, 1];
-const goods = ["铁矿", "铜矿", "铁锭", "铜锭", "齿轮", "线圈", "电机"];
-const value = [3, 4, 10, 12, 32, 38, 150];
+const goods = [
+  "铁矿",
+  "铜矿",
+  "铁锭",
+  "铜锭",
+  "齿轮",
+  "线圈",
+  "电机",
+  "石英",
+  "玻璃",
+  "镜片",
+  "相机",
+  "航拍无人机",
+];
+const value = [3, 4, 10, 12, 32, 38, 150, 5, 15, 45, 105, 450];
 const tech = ["精密冲压与分流", "电机装配", "全线提速 50%"];
 const recipes = [
   [2, [0], 2, 20],
@@ -18,6 +31,10 @@ const recipes = [
   [4, [2, 2], 4, 24],
   [4, [3, 3], 5, 24],
   [5, [4, 5], 6, 40],
+  [2, [7], 8, 22],
+  [4, [8, 8], 9, 30],
+  [5, [9, 3], 10, 35],
+  [5, [10, 6], 11, 50],
 ];
 const dirs = [
   [1, 0],
@@ -26,22 +43,30 @@ const dirs = [
   [0, -1],
 ];
 const key = (x, z) => x + "," + z;
+export const bounds = 18;
+export const deposits = [
+  [-4, -2, 0],
+  [-4, 2, 1],
+  [5, -4, 1],
+  [6, 3, 0],
+  [-7, -4, 1],
+  [1, 7, 0],
+  [-4, -11, 7],
+  [0, -14, 1],
+  [4, -11, 0],
+  [4, 11, 7],
+  [0, 14, 1],
+  [-4, 11, 0],
+];
 function land(x, z) {
-  if (
-    x * x + z * z >
-      94 + 10 * Math.sin(z * 0.9 + x * 0.4) + 6 * Math.cos(z * 0.7 - x) ||
-    (x <= -7 && z > 2) ||
-    (x >= 7 && z < 1 && z > -4)
-  )
-    return -2;
-  for (const [a, b, i] of [
-    [-4, -2, 0],
-    [-4, 2, 1],
-    [5, -4, 1],
-    [6, 3, 0],
-    [-7, -4, 1],
-    [1, 7, 0],
-  ])
+  const original =
+    x * x + z * z <=
+      94 + 10 * Math.sin(z * 0.9 + x * 0.4) + 6 * Math.cos(z * 0.7 - x) &&
+    !(x <= -7 && z > 2) &&
+    !(x >= 7 && z < 1 && z > -4);
+  const peninsula = x * x + (Math.abs(z) - 11) ** 2 <= 43 + 3 * Math.cos(x + z);
+  if (!original && !peninsula) return -2;
+  for (const [a, b, i] of deposits)
     if ((x - a) ** 2 + (z - b) ** 2 <= 1) return i;
   return -1;
 }
@@ -51,8 +76,8 @@ function fresh() {
     xp: 0,
     level: 0,
     t: 0,
-    sold: Array(7).fill(0),
-    made: Array(7).fill(0),
+    sold: Array(goods.length).fill(0),
+    made: Array(goods.length).fill(0),
     map: {},
   };
 }
@@ -88,7 +113,7 @@ function game(initial = fresh()) {
     }
     if (r === -2) return "水域无法施工";
     if (s.map[id]) return "地块已占用";
-    if (!k && r < 0) return "请放在蓝灰色铁矿或橙色铜矿上";
+    if (!k && r < 0) return "请放在铁矿、铜矿或石英矿上";
     if (unlock[k] > s.level) return "请先研究科技";
     if (s.cash < price[k]) return "资金不足，可拆除设备回收全款";
     s.cash -= price[k];
@@ -132,9 +157,11 @@ function game(initial = fresh()) {
       let r = k === 0 ? [0, [], land(m.x, m.z), 25] : recipe(m);
       if (!r) continue;
       m.busy++;
+      if (k !== 0) m.product = r[2];
       m.p += speed / r[3];
       if (m.p < 1 - 1e-8) continue;
       for (let i of r[1]) m.bag.splice(m.bag.indexOf(i), 1);
+      delete m.product;
       m.out = r[2];
       m.p = 1;
       m.n++;
@@ -155,7 +182,7 @@ function game(initial = fresh()) {
           s.cash += value[i];
           onSale?.(b, value[i]);
           s.sold[i]++;
-          s.xp += [1, 1, 3, 3, 6, 6, 15][i];
+          s.xp += [1, 1, 3, 3, 6, 6, 15, 1, 3, 7, 12, 32][i];
           b.n++;
         } else if (b.k === 1 || b.k === 6) {
           b.out = i;
@@ -193,13 +220,17 @@ export {
 function read(raw) {
   const v = JSON.parse(raw),
     nat = (n) => Number.isSafeInteger(n) && n >= 0,
-    item = (i) => nat(i) && i < 7;
+    item = (i) => nat(i) && i < goods.length;
+  // Preserve the original seven product IDs and append new counters on v0.1 saves.
+  if ([v?.sold, v?.made].every((a) => Array.isArray(a) && a.length === 7)) {
+    for (const a of [v.sold, v.made]) while (a.length < goods.length) a.push(0);
+  }
   if (
     !v ||
     ![v.cash, v.xp, v.t, v.level].every(nat) ||
     v.level > 3 ||
     ![v.sold, v.made].every(
-      (a) => Array.isArray(a) && a.length === 7 && a.every(nat),
+      (a) => Array.isArray(a) && a.length === goods.length && a.every(nat),
     ) ||
     !v.map ||
     Object.getPrototypeOf(v.map) !== Object.prototype
@@ -211,16 +242,18 @@ function read(raw) {
       !Number.isSafeInteger(m.z) ||
       id !== key(m.x, m.z) ||
       land(m.x, m.z) === -2 ||
-      !item(m.k) ||
+      !nat(m.k) ||
+      m.k >= names.length ||
       unlock[m.k] > v.level ||
       m.born > v.t ||
       m.busy > v.t - m.born ||
-      m.bag?.length > 6 ||
+      m.bag?.length > 18 ||
       (!m.k && land(m.x, m.z) < 0) ||
       !nat(m.d) ||
       m.d > 3 ||
       !Array.isArray(m.bag) ||
       !m.bag.every(item) ||
+      (m.product !== undefined && (!item(m.product) || !recipe(m))) ||
       !m.bag.every(
         (i) =>
           recipes.some(([k, need]) => k === m.k && need.includes(i)) &&
@@ -247,8 +280,9 @@ function read(raw) {
 }
 function recipe(m) {
   return recipes.find(
-    ([k, need]) =>
+    ([k, need, product]) =>
       k === m.k &&
+      (m.product === undefined || m.product === product) &&
       need.every(
         (i) =>
           m.bag.filter((j) => i === j).length >=

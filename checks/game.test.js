@@ -115,3 +115,67 @@ test("incompatible input stays on belt until redirected, no instant multi-tile t
   tick();
   assertNode.equal(s.sold[0], 1);
 });
+
+import { readFileSync } from "node:fs";
+import { land, key, bounds, dirs, value } from "../src/game.js";
+test("expand both coasts without isolating any buildable tile", () => {
+  const reachable = new Set([key(0, 0)]);
+  for (const id of reachable) {
+    const [x, z] = id.split(",").map(Number);
+    for (const [dx, dz] of dirs)
+      if (land(x + dx, z + dz) !== -2) reachable.add(key(x + dx, z + dz));
+  }
+  assertNode.equal(reachable.size, 460);
+  for (let x = -bounds; x <= bounds; x++)
+    for (let z = -bounds; z <= bounds; z++) {
+      assertNode.equal(reachable.has(key(x, z)), land(x, z) !== -2);
+    }
+});
+test("continue an active copper line from a v0.1 save", () => {
+  const raw = readFileSync(
+    new URL("./fixtures/v01.json", import.meta.url),
+    "utf8",
+  );
+  const { s, tick } = game(read(raw));
+  const original = JSON.parse(raw);
+  assertNode.deepEqual(s.map, original.map);
+  assertNode.deepEqual(s.sold, [...original.sold, 0, 0, 0, 0, 0]);
+  for (let i = 0; i < 100; i++) tick();
+  assertNode.equal(s.sold[3], original.sold[3] + 4);
+});
+test("four miners feed a continuous aerial camera drone line across the north peninsula", () => {
+  const { s, tick, build } = game();
+  s.level = 2;
+  s.cash = 10000;
+  const put = (x, z, k, d) => assertNode.equal(build(x, z, k, d), undefined);
+  put(-4, -11, 0, 0);
+  put(-3, -11, 2, 0);
+  put(-2, -11, 4, 0);
+  put(-1, -11, 1, 0);
+  put(0, -14, 0, 1);
+  put(0, -13, 2, 1);
+  put(0, -12, 1, 1);
+  put(0, -11, 5, 1);
+  put(4, -11, 0, 1);
+  put(4, -10, 2, 2);
+  put(3, -10, 1, 2);
+  put(2, -10, 4, 2);
+  put(1, -14, 0, 1);
+  put(1, -13, 2, 1);
+  put(1, -12, 1, 1);
+  put(1, -11, 4, 1);
+  put(1, -10, 5, 2);
+  put(0, -10, 5, 1);
+  put(0, -9, 3, 1);
+  const cash = s.cash;
+  for (let i = 0; i < 1200; i++) {
+    tick();
+    if (i % 43 === 0) assertNode.deepEqual(read(JSON.stringify(s)), s);
+  }
+  assertNode.ok(s.sold[11] >= 18);
+  assertNode.equal(s.cash, cash + s.sold[11] * value[11]);
+  assertNode.equal(
+    s.made[10],
+    s.sold[11] + s.map["0,-10"].bag.filter((i) => i === 10).length,
+  );
+});
