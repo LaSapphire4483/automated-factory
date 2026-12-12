@@ -150,7 +150,7 @@ export function landscape(scene, land, cover) {
  }`,
   });
   const ocean = new T.Mesh(
-    new T.PlaneGeometry(480, 480).rotateX(-Math.PI / 2),
+    new T.PlaneGeometry(1100, 1100).rotateX(-Math.PI / 2),
     water,
   );
   ocean.position.y = -0.535;

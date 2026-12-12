@@ -1,11 +1,5 @@
-import {
-  bounds,
-  maxSeed,
-  ores,
-  oreColors,
-  randomSeed,
-  terrain,
-} from "./terrain";
+import { factoryRegion } from "./development";
+import { bounds, maxSeed, ores, oreColors, randomSeed } from "./terrain";
 
 import { goods } from "./game";
 
@@ -19,7 +13,7 @@ export function mapPicker(container, current, onStart) {
   <input id="seed" inputmode="numeric" maxlength="9" autocomplete="off">
   <button id="shuffle">随机</button><button id="classic">经典岛</button>
  </div>
- <p>新版随机岛中央留有 17 × 39 格平地。开新局会替换自动存档，手动存档保留。</p>
+ <p>岛两侧各有一片 24 × 43 格海上厂区。开新局会替换自动存档，手动存档保留。</p>
  <button class="primary" id="startIsland">在这座岛开始</button>`;
   const find = (id) => container.querySelector("#" + id);
   const input = find("seed");
@@ -33,22 +27,27 @@ export function mapPicker(container, current, onStart) {
       find("area").textContent = "请输入 1 至 9 位数字";
       return;
     }
-    const map = terrain(Number(input.value));
+    const map = factoryRegion(Number(input.value));
     // The long axis matches the landscape overview camera.
     const seams = Object.fromEntries(ores.map((type) => [type, ""]));
-    let sand = "",
+    let deck = "",
+      sand = "",
       grass = "",
       n = 0;
     for (let z = -bounds; z <= bounds; z++)
-      for (let x = -18; x <= 18; x++) {
+      for (let x = -map.west; x <= map.east; x++) {
         if (map.land(x, z) === -2) continue;
         n++;
-        const type = map.land(x, z);
+        const type = map.island.land(x, z);
+        if (type === -2) {
+          deck += `M${x - 0.51} ${z - 0.51}h1.02v1.02h-1.02Z`;
+          continue;
+        }
         if (type >= 0)
-          seams[type] += `M${-z - 0.51} ${x - 0.51}h1.02v1.02h-1.02Z`;
+          seams[type] += `M${x - 0.51} ${z - 0.51}h1.02v1.02h-1.02Z`;
 
-        sand += "M" + (-z - 0.8) + " " + (x - 0.8) + "h1.6v1.6h-1.6Z";
-        grass += "M" + (-z - 0.51) + " " + (x - 0.51) + "h1.02v1.02h-1.02Z";
+        sand += "M" + (x - 0.8) + " " + (z - 0.8) + "h1.6v1.6h-1.6Z";
+        grass += "M" + (x - 0.51) + " " + (z - 0.51) + "h1.02v1.02h-1.02Z";
       }
     const dots = ores
       .map(
@@ -57,7 +56,9 @@ export function mapPicker(container, current, onStart) {
       )
       .join("");
     find("preview").innerHTML =
-      '<svg role="img" aria-label="岛屿与矿床预览" viewBox="-31 -21 62 42"><path fill="#ffe5ac" d="' +
+      '<svg role="img" aria-label="岛屿与矿床预览" viewBox="-46 -31 92 62"><path fill="#d6e5e5" d="' +
+      deck +
+      '"/><path fill="#ffe5ac" d="' +
       sand +
       '"/><path fill="#9ed963" d="' +
       grass +

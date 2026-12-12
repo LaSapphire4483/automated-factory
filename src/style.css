@@ -744,7 +744,7 @@ article .row {
   width: 16px;
   height: 16px;
 }
-@media (max-width: 1140px) {
+@media (max-width: 1240px) {
   .regions {
     top: 94px;
     left: var(--gap);
@@ -989,4 +989,127 @@ nav [data-page="运输"] svg {
   accent-color: var(--green);
   width: 16px;
   height: 16px;
+}
+.regions [data-page="扩建"] {
+  color: #086753;
+  background: #c9f5dd;
+}
+.regions [data-page="扩建"]:hover {
+  background: #aaeccc;
+}
+@media (min-width: 901px) {
+  .wallet span {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 450px) {
+  .regions button {
+    padding: 0 6px;
+  }
+  .regions #newMap i {
+    display: none;
+  }
+  .wallet span {
+    padding-inline: 4px;
+  }
+  .wallet {
+    font-size: 12px;
+  }
+}
+@media (max-width: 375px) {
+  .brand,
+  .regions i {
+    display: none;
+  }
+}
+.devTabs,
+.reserves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.devTabs button[aria-pressed="true"] {
+  background: #187e71;
+  color: white;
+}
+.balances {
+  font-size: 13px;
+  color: #546e7d;
+  text-align: center;
+  margin: 12px 0;
+}
+.siteSummary {
+  padding: 10px 15px;
+  background: #e6f8f2;
+  border-radius: 14px;
+  color: #0f7162;
+}
+.siteSummary strong {
+  font-size: 22px;
+  margin-left: 6px;
+}
+.port {
+  padding-bottom: 12px;
+}
+.port .row button {
+  padding: 6px 15px;
+}
+.jumps {
+  display: flex;
+  gap: 6px;
+}
+.jumps button {
+  flex: 1;
+  padding: 8px 5px;
+  color: #12675e;
+}
+.jumps button:first-child {
+  color: #526e86;
+  background: #e5eff8;
+}
+#longTerm {
+  width: 100%;
+  margin-top: 10px;
+  color: #08755a;
+}
+#surplus fieldset {
+  padding: 14px;
+  border: none;
+  margin: 6px 0 0;
+  background: #f2f8f7;
+  border-radius: 14px;
+}
+#surplus .toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+#autoInvest {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: #098e72;
+}
+#surplus p {
+  font-size: 13px;
+  margin-bottom: 9px;
+}
+.reserves input {
+  width: 100%;
+  display: block;
+  border: 1px solid #c5d9dd;
+  border-radius: 9px;
+  font: inherit;
+  color: inherit;
+  padding: 7px;
+  user-select: text;
+  margin-top: 4px;
+}
+#surplus button {
+  width: 100%;
+  margin-top: 13px;
+}
+article [data-buy] {
+  white-space: nowrap;
 }

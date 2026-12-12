@@ -1,3 +1,5 @@
+import { developmentPanel } from "./developmentPanel";
+import { capacity } from "./development";
 import { fleetPanel } from "./fleetPanel";
 import { mapPicker } from "./mapPicker";
 import { randomSeed, ores } from "./terrain";
@@ -332,7 +334,14 @@ function inspect() {
     (m.bag.length
       ? "<br>库存 " +
         [...new Set(m.bag)]
-          .map((i) => goods[i] + " × " + m.bag.filter((j) => j === i).length)
+          .map(
+            (i) =>
+              goods[i] +
+              " × " +
+              m.bag.filter((j) => j === i).length +
+              "/" +
+              capacity(s),
+          )
           .join("、")
       : "") +
     (m.out !== null ? "<br>货物 " + goods[m.out] : "") +
@@ -371,8 +380,19 @@ function total() {
   return s.sold.reduce((a, b) => a + b, 0);
 }
 function hud() {
-  $("#money").textContent = s.cash.toLocaleString("en-US");
-  $("#points").textContent = s.xp;
+  for (const [id, n, title] of [
+    ["#money", s.cash, "金币"],
+    ["#points", s.xp, "研究点"],
+  ]) {
+    const el = $(id);
+    const exact = n.toLocaleString("en-US");
+    el.title = title + " " + exact;
+    const short =
+      n >= 1e8
+        ? Math.floor(n / 1e7) / 10 + "亿"
+        : Math.floor(n / 1000) / 10 + "万";
+    el.textContent = n >= 100000 ? short : id === "#money" ? exact : n;
+  }
   $("#rate").textContent = history.length;
   $('[data-page="科技"]').classList.toggle(
     "ready",
@@ -465,10 +485,30 @@ function dispatchHint() {
   $("#cancel").onclick = () => choose(-1);
   canvas.style.cursor = "crosshair";
 }
-function page(name) {
+function page(name, research = false) {
   $(".heading b").textContent = name;
   dialog.scrollTop = 0;
-  if (name === "运输") {
+  if (name === "扩建") {
+    developmentPanel(
+      article,
+      g,
+      (x, z, message) => {
+        dialog.close();
+        camera(() => view.focus(x, z));
+        if (message) toast(message);
+      },
+      (message) => {
+        view.switchIsland(g.region);
+        refresh();
+        if (message) {
+          dialog.close();
+          toast(message);
+        }
+        save("auto");
+      },
+      research,
+    );
+  } else if (name === "运输") {
     choose(-1);
     fleetPanel(
       article,
@@ -594,6 +634,11 @@ function page(name) {
             "</button></div>",
         )
         .join("");
+    article.insertAdjacentHTML(
+      "beforeend",
+      '<button id="longTerm">长期研发 · 车间扩仓与物流提速 ›</button>',
+    );
+    $("#longTerm").onclick = () => page("扩建", true);
     $$("[data-study]").forEach(
       (b) =>
         (b.onclick = () => {
@@ -633,7 +678,7 @@ function page(name) {
         .join("");
   } else if (name === "手册") {
     article.innerHTML =
-      "<b>在随机地图上开工</b><p>点击上方「换岛」预览种子，输入 0 可回到经典岛。先手动保存，可以保留原工厂。</p><b>从矿床到发货站</b><p>点击右侧「矿区」查找六种矿物。把采矿机放在矿床上，沿出口箭头放传送带或加工设备，最后接发货站。不同原料可以从不同方向输入。</p><b>生产配方</b><p>设备按来料自动选配方，也可空手点选设备指定配方。精工台可为相邻的精工台供料。例如用铁锭和铜锭做合金板，再配齿轮做车架。组装厂也能串联。物流订单完成后，再交付 5 座光储电站。以下为提速前的生产时间。</p>" +
+      "<b>在随机地图上开工</b><p>点击上方「换岛」预览种子，输入 0 可回到经典岛。先手动保存，可以保留原工厂。</p><b>从矿床到发货站</b><p>点击右侧「矿区」查找六种矿物。把采矿机放在矿床上，沿出口箭头放传送带或加工设备，最后接发货站。不同原料可以从不同方向输入。</p><b>海上厂区</b><p>打开「扩建」跳到东港或西港。沿桥铺设传送带，把岛上的矿运到厂区。长线可以跨区铺设。完成全线提速后，可在长期研发中扩仓、加快物流或设置自动投入。</p><b>生产配方</b><p>设备按来料自动选配方，也可空手点选设备指定配方。精工台可为相邻的精工台供料。例如用铁锭和铜锭做合金板，再配齿轮做车架。组装厂也能串联。物流订单完成后，再交付 5 座光储电站。以下为提速前的生产时间。</p>" +
       '<div class="filters"><button class="active" data-filter="0">全部</button><button data-filter="1">光储</button><button data-filter="2">物流</button><button data-filter="3">基础</button></div>' +
       recipes
         .map(
@@ -655,7 +700,7 @@ function page(name) {
       "<br><b>机器人运输</b><p>开局配有一台巡检机器人。点「运输」派单，依次点击取货设备和收货设备。机器人可跨越建筑，优先取走已完成的货物。返程时普通出口照常运行。要扩充机队，请在运输面板选择留用，组装厂下一台机器人或无人机会自动入队。拆除航线端点会召回机组，机上货物将在下次派单时送出。</p><b>物流与操作</b><p>分流器依次尝试前、右、左。出口堵塞时检查方向、配方和下游库存。拆除返还全款，清空机内货物。</p><p>空手点设备查看或旋转。1–8 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，M 查看全岛，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
   } else {
     article.innerHTML =
-      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row quality">画质<button data-quality="0">流畅</button><button data-quality="1">均衡</button><button data-quality="2">精细</button></div><div class="row">v0.6 · 种子 ' +
+      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row quality">画质<button data-quality="0">流畅</button><button data-quality="1">均衡</button><button data-quality="2">精细</button></div><div class="row">v0.7 · 种子 ' +
       s.seed +
       '<button class="danger" id="reset">原岛重开</button></div>';
     const presets = $$("[data-quality]");

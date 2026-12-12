@@ -1,3 +1,5 @@
+import { piers } from "./piers";
+import { transportFactor } from "./development";
 import { footprintShadow } from "./finish";
 import { flights } from "./flights";
 import { backdrop, moving } from "./backdrop";
@@ -22,11 +24,12 @@ function lights(scene) {
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.025;
   sun.shadow.radius = 2.1;
-  scene.add(sun);
+  scene.add(sun, sun.target);
   const fill = new T.DirectionalLight(0xd8ebff, 0.84);
   fill.position.set(4, 3, 5);
   scene.add(fill);
   scene.children.filter((o) => o.isLight).forEach((o) => o.layers.enableAll());
+  return sun;
 }
 export function world(canvas, regionMap) {
   const renderer = new T.WebGLRenderer({
@@ -35,7 +38,7 @@ export function world(canvas, regionMap) {
     alpha: true,
   });
   const scene = new T.Scene(),
-    cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 220);
+    cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 650);
   const center = new T.Vector3();
   const ray = new T.Raycaster(),
     plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
@@ -75,12 +78,21 @@ export function world(canvas, regionMap) {
   renderer.shadowMap.type = T.PCFShadowMap;
   const cache = backdrop(renderer, scene, cam);
   renderer.shadowMap.autoUpdate = false;
-  lights(scene);
+  const sunlight = lights(scene);
   let terrainRoot = group(scene);
-  let { grid, show, animate, dispose } = island(terrainRoot, regionMap);
+  let { grid, show, animate, dispose } = island(terrainRoot, regionMap.island);
+  let platforms = piers(scene, regionMap);
   function switchIsland(next) {
-    if (next.seed === regionMap.seed && next.layout === regionMap.layout)
+    const same =
+      next.seed === regionMap.seed && next.layout === regionMap.layout;
+    if (same && regionMap.west === next.west && regionMap.east === next.east)
       return;
+    platforms.dispose();
+    platforms = piers(scene, next);
+    regionMap = next;
+    renderer.shadowMap.needsUpdate = true;
+    cache.invalidate();
+    if (same) return;
     sync({ map: {} });
     dispose();
     scene.remove(terrainRoot);
@@ -91,8 +103,8 @@ export function world(canvas, regionMap) {
       } else if (o.material?.isMeshBasicMaterial) o.material.dispose();
     });
     terrainRoot = group(scene);
-    regionMap = next;
-    ({ grid, show, animate, dispose } = island(terrainRoot, next));
+
+    ({ grid, show, animate, dispose } = island(terrainRoot, next.island));
     home();
   }
   const cursor = group(scene);
@@ -124,6 +136,12 @@ export function world(canvas, regionMap) {
   let angle, pitch, span, width, height;
   function update() {
     cache.invalidate();
+    const shadowX = Math.round(center.x / 24) * 24;
+    if (sunlight.target.position.x !== shadowX) {
+      sunlight.position.x = shadowX - 24;
+      sunlight.target.position.x = shadowX;
+      renderer.shadowMap.needsUpdate = true;
+    }
     const w = (span * width) / height;
     Object.assign(cam, {
       left: -w / 2,
@@ -137,7 +155,7 @@ export function world(canvas, regionMap) {
         Math.sin(pitch),
         Math.cos(angle) * Math.cos(pitch),
       )
-      .multiplyScalar(90)
+      .multiplyScalar(290)
       .add(center);
     cam.lookAt(center);
     cam.updateProjectionMatrix();
@@ -162,14 +180,15 @@ export function world(canvas, regionMap) {
   }
   function region(zone) {
     if (zone === "all") {
-      angle = width > height ? Math.PI / 2 : 0;
+      const landscape = width > height;
+      angle = landscape ? 0 : Math.PI / 2;
       pitch = 1.02;
-      span =
-        width > height
-          ? Math.max(52, (65 * height) / width)
-          : Math.max(79, (44 * height) / width);
+      const length = regionMap.east + regionMap.west + 12;
+      span = landscape
+        ? Math.max(75, (length * height) / width)
+        : Math.max(length * 1.2, (66 * height) / width);
       center.set(
-        Math.sin(angle) * span * 0.06,
+        (regionMap.east - regionMap.west) / 2 + Math.sin(angle) * span * 0.06,
         0,
         Math.cos(angle) * span * 0.06,
       );
@@ -236,14 +255,34 @@ export function world(canvas, regionMap) {
     return [((v.x + 1) * width) / 2, ((1 - v.y) * height) / 2];
   }
   function move(dx, dy) {
-    center.add(hit(0, 0).sub(hit(dx, dy))).clampScalar(-bounds, bounds);
+    center
+      .add(hit(0, 0).sub(hit(dx, dy)))
+      .clamp(
+        new T.Vector3(-regionMap.west, 0, -bounds),
+        new T.Vector3(regionMap.east, 0, bounds),
+      );
     update();
   }
   function zoom(n, x = width / 2, y = height / 2) {
     const old = hit(x, y);
-    span = T.MathUtils.clamp(span * n, 5, Math.max(82, (44 * height) / width));
+    span = T.MathUtils.clamp(
+      span * n,
+      5,
+      Math.max(
+        110,
+        1.3 *
+          (regionMap.west + regionMap.east + 12) *
+          Math.min(1, height / width),
+        (66 * height) / width,
+      ),
+    );
     update();
-    center.add(old.sub(hit(x, y))).clampScalar(-bounds, bounds);
+    center
+      .add(old.sub(hit(x, y)))
+      .clamp(
+        new T.Vector3(-regionMap.west, 0, -bounds),
+        new T.Vector3(regionMap.east, 0, bounds),
+      );
     update();
   }
   function spin(x, y = 0) {
@@ -312,7 +351,7 @@ export function world(canvas, regionMap) {
   function draw(s, time, tool, dir, hover, selected, frac) {
     const building = tool >= 0;
     if (grid.visible !== building) cache.invalidate();
-    grid.visible = building;
+    platforms.grid.visible = grid.visible = building;
     const at = hover || selected;
     cursor.visible = !!at;
     if (at) {
@@ -364,7 +403,10 @@ export function world(canvas, regionMap) {
         }
         const belt = m.k === 1 || m.k === 6;
         const t =
-          Math.min(1, m.p + (frac * (s.level === 3 ? 1.5 : 1)) / 8) - 0.5;
+          Math.min(
+            1,
+            m.p + (frac * transportFactor(s) * (s.level === 3 ? 1.5 : 1)) / 8,
+          ) - 0.5;
         const [a, b] = dirs[(t < 0 ? m.from : null) ?? m.d];
         load.position.set(
           m.x + (belt ? t : 0.46) * a,
