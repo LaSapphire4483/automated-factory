@@ -12,7 +12,7 @@ test("From two mines to motors: block, sell, research, restore and conserve both
   let { s, build, study, tick } = game();
   assert(
     build(0, 0, 0, 0) &&
-      build(13, 0, 1, 0) &&
+      build(19, 0, 1, 0) &&
       build(1, 1, 5, 0) &&
       s.cash === 1000,
     "placement",
@@ -139,7 +139,7 @@ test("continue an active copper line from a v0.1 save", () => {
   const { s, tick } = game(read(raw));
   const original = JSON.parse(raw);
   assertNode.deepEqual(s.map, original.map);
-  assertNode.deepEqual(s.sold, [...original.sold, ...Array(13).fill(0)]);
+  assertNode.deepEqual(s.sold, [...original.sold, ...Array(27).fill(0)]);
   for (let i = 0; i < 100; i++) tick();
   assertNode.equal(s.sold[3], original.sold[3] + 4);
 });
@@ -204,9 +204,9 @@ test("glass and lens sales unlock research and mixed input cannot change an acti
   assertNode.ok(study());
 });
 
-import { terrain } from "../src/terrain.js";
+import { terrain, ores, plain, previousIsland } from "../src/terrain.js";
 import { fresh, accepts, recipe } from "../src/game.js";
-test("reproducible connected islands with two viable starter lines and each ore on both coasts", () => {
+test("reproducible connected islands with two viable starter lines and concentrated mining districts", () => {
   const layouts = new Set();
   for (let i = 1; i <= 128; i++) {
     const seed = i * 6347231;
@@ -227,11 +227,22 @@ test("reproducible connected islands with two viable starter lines and each ore 
         cells.push(r);
       }
     layouts.add(cells.join(","));
-    for (const side of [1, -1])
-      assertNode.deepEqual(
-        new Set(a.deposits.filter(([, z]) => side * z >= 9).map((c) => c[2])),
-        new Set([0, 1, 7]),
-      );
+    assertNode.ok(reachable.size >= 1300);
+    assertNode.equal(a.deposits.length, 12);
+    for (const type of ores)
+      assertNode.equal(cells.filter((v) => v === type).length, 26);
+    for (const [x, z, type] of a.deposits) {
+      let n = 0;
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dz = -2; dz <= 2; dz++)
+          if (a.land(x + dx, z + dz) === type) n++;
+      assertNode.equal(n, 13);
+    }
+    for (let x = -8; x <= 8; x++)
+      for (let z = -19; z <= 19; z++) {
+        assertNode.ok(plain(x, z));
+        assertNode.equal(a.land(x, z), -1);
+      }
     for (const [x, z, type] of a.deposits.slice(0, 2)) {
       const { s, build, tick } = game(fresh(seed));
       for (const [j, k] of [0, 1, 2, 1, 3].entries())
@@ -316,5 +327,71 @@ test("two precision benches and two assembly plants deliver a self-driving truck
   for (const m of Object.values(s.map)) {
     assertNode.equal(m.out, null);
     assertNode.deepEqual(m.bag, []);
+  }
+});
+
+test("v0.3 saves keep the exact old ore and factories while receiving new land and minerals", () => {
+  const old = JSON.parse(
+    readFileSync(new URL("./fixtures/v03.json", import.meta.url), "utf8"),
+  );
+  const migrated = game(read(JSON.stringify(old)));
+  assertNode.deepEqual(migrated.s.map, old.map);
+  for (const seed of [0, 1, 24002, 999999999]) {
+    const oldMap = previousIsland(seed),
+      expanded = terrain(seed, 3);
+    for (let x = -12; x <= 12; x++)
+      for (let z = -18; z <= 18; z++)
+        if (oldMap.land(x, z) !== -2)
+          assertNode.equal(expanded.land(x, z), oldMap.land(x, z));
+    for (const type of ores)
+      assertNode.ok(expanded.deposits.some((d) => d[2] === type));
+  }
+  for (let n = 0; n < 150; n++) migrated.tick();
+  assertNode.ok(migrated.s.sold[2] > old.sold[2]);
+  assertNode.deepEqual(read(JSON.stringify(migrated.s)), migrated.s);
+});
+test("new ore, smelting, components and solar products conserve inputs and support sales", () => {
+  const inputs = [
+    [20],
+    [21],
+    [22],
+    [23, 23],
+    [25, 25],
+    [23, 24],
+    [8, 27],
+    [28, 28],
+    [26, 29],
+    [30, 16],
+    [31, 32],
+  ];
+  for (const [i, bag] of inputs.entries()) {
+    const g = game(fresh(24002));
+    g.s.level = 2;
+    const product = i + 23;
+    const k = i < 3 ? 2 : i < 5 ? 4 : i < 7 ? 7 : 5;
+    g.build(0, 0, k, 0);
+    g.build(1, 0, 3, 0);
+    const cash = g.s.cash,
+      m = g.s.map["0,0"];
+    m.target = product;
+    for (const j of bag) {
+      assertNode.ok(accepts(m, j));
+      m.bag.push(j);
+    }
+    for (let n = 0; n < 90; n++) g.tick();
+    assertNode.deepEqual(m.bag, []);
+    assertNode.equal(g.s.sold[product], 1);
+    assertNode.equal(g.s.cash, cash + value[product]);
+    assertNode.ok(g.s.xp > 0);
+  }
+  for (const ore of [20, 21, 22]) {
+    const g = game(fresh(24002));
+    const [x, z] = g.region.deposits.find((d) => d[2] === ore);
+    g.build(x, z, 0, 0);
+    g.build(x + 1, z, 2, 0);
+    g.build(x + 2, z, 3, 0);
+    for (let n = 0; n < 240; n++) g.tick();
+    assertNode.ok(g.s.sold[ore + 3] >= 7);
+    assertNode.ok(g.study());
   }
 });

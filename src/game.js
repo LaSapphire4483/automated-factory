@@ -33,10 +33,24 @@ const goods = [
   "运输车",
   "无人货车",
   "巡检机器人",
+  "铝土矿",
+  "锂矿",
+  "银矿",
+  "铝锭",
+  "锂盐",
+  "银锭",
+  "铝框",
+  "银线",
+  "锂电芯",
+  "光伏片",
+  "锂电模组",
+  "太阳能板",
+  "储能柜",
+  "光储电站",
 ];
 const value = [
   3, 4, 10, 12, 32, 38, 150, 5, 15, 45, 105, 450, 42, 98, 115, 135, 330, 460,
-  1250, 720,
+  1250, 720, 4, 6, 7, 13, 18, 20, 39, 57, 64, 125, 185, 275, 760, 1650,
 ];
 const tech = ["精密冲压与分流", "电机装配", "全线提速 50%"];
 const recipes = [
@@ -57,10 +71,22 @@ const recipes = [
   [5, [15, 6], 17, 50],
   [5, [17, 16], 18, 70],
   [5, [16, 10], 19, 58],
+  [2, [20], 23, 20],
+  [2, [21], 24, 24],
+  [2, [22], 25, 24],
+  [4, [23, 23], 26, 26],
+  [4, [25, 25], 27, 26],
+  [7, [23, 24], 28, 32],
+  [7, [8, 27], 29, 36],
+  [5, [28, 28], 30, 42],
+  [5, [26, 29], 31, 48],
+  [5, [30, 16], 32, 65],
+  [5, [31, 32], 33, 80],
 ];
-function fresh(seed = 0) {
+function fresh(seed = 0, layout = seed === 0 ? 3 : 4) {
   return {
     seed,
+    layout,
     cash: 1000,
     xp: 0,
     level: 0,
@@ -72,10 +98,11 @@ function fresh(seed = 0) {
 }
 const costs = [20, 60, 100];
 export const partCount = (counts) =>
-  [4, 5, 9, 12, 13, 14, 15].reduce((n, i) => n + counts[i], 0);
+  [4, 5, 9, 12, 13, 14, 15, 26, 27, 28, 29].reduce((n, i) => n + counts[i], 0);
+export const smeltCount = (counts) =>
+  [2, 3, 8, 23, 24, 25].reduce((n, i) => n + counts[i], 0);
 export function requirement(s) {
-  if (s.level === 0 && s.sold[2] + s.sold[3] + s.sold[8] < 1)
-    return "先出售 1 件金属锭或玻璃";
+  if (s.level === 0 && smeltCount(s.sold) < 1) return "先出售 1 件熔炉产品";
   if (s.level === 1 && partCount(s.sold) < 5)
     return "先出售 5 件冲压机或精工台生产的零件";
   if (s.level === 2 && !s.sold[6]) return "先出售 1 台电机";
@@ -83,7 +110,7 @@ export function requirement(s) {
 }
 function game(initial = fresh()) {
   const s = initial,
-    region = terrain(s.seed),
+    region = terrain(s.seed, s.layout),
     { land } = region;
   function build(x, z, k, d) {
     let id = key(x, z),
@@ -107,7 +134,7 @@ function game(initial = fresh()) {
     }
     if (r === -2) return "水域无法施工";
     if (s.map[id]) return "地块已占用";
-    if (!k && r < 0) return "请放在铁矿、铜矿或石英矿上";
+    if (!k && r < 0) return "请放在矿床上，可点击「矿区」定位";
     if (unlock[k] > s.level) return "请先研究科技";
     if (s.cash < price[k]) return "资金不足，可拆除设备回收全款";
     s.cash -= price[k];
@@ -178,7 +205,7 @@ function game(initial = fresh()) {
           s.sold[i]++;
           s.xp += [
             1, 1, 3, 3, 6, 6, 15, 1, 3, 7, 12, 32, 6, 12, 14, 16, 24, 32, 85,
-            50,
+            50, 1, 2, 2, 3, 4, 4, 7, 8, 10, 15, 18, 23, 55, 110,
           ][i];
           b.n++;
         } else if (b.k === 1 || b.k === 6) {
@@ -220,7 +247,7 @@ function read(raw) {
     item = (i) => nat(i) && i < goods.length;
   // Legacy saves use the same product IDs but fewer counters.
   if (
-    [7, 12].some((n) =>
+    [7, 12, 20].some((n) =>
       [v?.sold, v?.made].every((a) => Array.isArray(a) && a.length === n),
     )
   ) {
@@ -238,7 +265,8 @@ function read(raw) {
   )
     throw Error("存档格式错误");
   if (v.seed === undefined) v.seed = 0;
-  const { land } = terrain(v.seed);
+  if (v.layout === undefined) v.layout = 3;
+  const { land } = terrain(v.seed, v.layout);
   for (let [id, m] of Object.entries(v.map)) {
     if (
       !Number.isSafeInteger(m.x) ||

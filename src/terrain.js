@@ -5,7 +5,7 @@ export const dirs = [
   [0, -1],
 ];
 export const key = (x, z) => x + "," + z;
-export const bounds = 18;
+export const bounds = 28;
 export const deposits = [
   [-4, -2, 0],
   [-4, 2, 1],
@@ -35,7 +35,7 @@ export function land(x, z) {
 // Seed 0 preserves the exact shoreline and mine positions in pre-v0.3 saves.
 export const maxSeed = 999999999;
 export const randomSeed = () => 1 + Math.floor(Math.random() * maxSeed);
-export function terrain(seed) {
+export function previousIsland(seed) {
   if (!Number.isInteger(seed) || seed < 0 || seed > maxSeed)
     throw Error("无效的地图种子");
   if (seed === 0) return { seed, land, deposits };
@@ -55,7 +55,7 @@ export function terrain(seed) {
   }
   const phase = next() * 6.28;
   for (let x = -12; x <= 12; x++)
-    for (let z = -bounds; z <= bounds; z++) {
+    for (let z = -18; z <= 18; z++) {
       // Keep the eastern pier and western fishing boat in open water.
       if ((x >= 7 && z >= -3 && z <= 0) || (x <= -7 && z >= 4 && z <= 7))
         continue;
@@ -133,4 +133,95 @@ export function terrain(seed) {
     deposits: centers,
     land: (x, z) => ore.get(key(x, z)) ?? (connected.has(key(x, z)) ? -1 : -2),
   };
+}
+
+// A seed identifies the coastline. Older factories retain their original ore
+// underneath the expansion, including any deposits covered by machinery.
+export const ores = [0, 1, 7, 20, 21, 22];
+export const oreColors = {
+  0: "#52688e",
+  1: "#ef7a28",
+  7: "#18bfd4",
+  20: "#ce414a",
+  21: "#9860dc",
+  22: "#a0b5cf",
+};
+export const plain = (x, z) => Math.abs(x) <= 8 && Math.abs(z) <= 19;
+export function terrain(seed, layout = seed === 0 ? 3 : 4) {
+  if (
+    !Number.isInteger(seed) ||
+    seed < 0 ||
+    seed > maxSeed ||
+    ![3, 4].includes(layout)
+  )
+    throw Error("地图版本或种子无效");
+  const original = layout === 3 ? previousIsland(seed) : null;
+  let state = (seed ^ 0x872a3421) >>> 0;
+  function rand(n) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return Math.floor((state / 4294967296) * n);
+  }
+  const width = 37;
+  const tiles = new Int8Array(width * (2 * bounds + 1)).fill(-2);
+  const index = (x, z) => (z + bounds) * width + x + 18;
+  const land = (x, z) =>
+    Math.abs(x) > 18 || Math.abs(z) > bounds ? -2 : tiles[index(x, z)];
+  const centers = original ? [...original.deposits] : [];
+  const phase = rand(628) / 100;
+  const north = 24 + rand(5),
+    south = 24 + rand(5);
+  // Contiguous rows span a broad plain. Curved headlands and recessed
+  // coves vary with the seed, outside the reserved industrial area.
+  for (let z = -north; z <= south; z++) {
+    const cap = Math.max(0, Math.abs(z) - 19) / ((z < 0 ? north : south) - 18);
+    const shift = Math.round(3 * cap * Math.cos(phase + 0.8 * z));
+    for (const side of [-1, 1]) {
+      const noise =
+        Math.sin(phase + side * z * 0.37) +
+        0.55 * Math.cos(0.91 * z + side * phase);
+      let extent = Math.round(
+        15.6 + 1.35 * noise + rand(2) * 0.5 - 13 * cap ** 2,
+      );
+      if (side === 1 && z >= -3 && z <= 0) extent = 14;
+      if (side === -1 && z >= 4 && z <= 7) extent = 14;
+      for (let j = 0; j <= extent; j++) {
+        const x = j * side + shift;
+        if (Math.abs(x) <= 18)
+          tiles[index(x, z)] = Math.max(-1, original?.land(x, z) ?? -1);
+      }
+    }
+  }
+  // Each seam is three lanes deep with five parallel slots along the long
+  // edge. Keep two corners open for turning conveyors.
+  function seam(x, z, type) {
+    centers.push([x, z, type]);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -2; dz <= 2; dz++) {
+        if (dx * dz === 2) continue;
+        tiles[index(x + dx, z + dz)] = type;
+      }
+  }
+  function district(side, az, bz, a, b) {
+    const x = side * (10 + rand(3));
+    const flip = rand(2);
+    seam(x, flip ? bz : az, a);
+    seam(x, flip ? az : bz, b);
+  }
+  if (original) {
+    // New mining zones are wholly outside the previous [-12,12] x [-18,18] footprint.
+    for (const sign of [-1, 1]) {
+      seam(sign * 14, -10, 20);
+      seam(sign * 14, -4, 21);
+      seam(sign * 14, 10, 22);
+    }
+  } else {
+    district(-1, -3, 3, 0, 1);
+    district(1, -3, 3, 7, 22);
+    const side = rand(2) ? 1 : -1;
+    district(side, -17, -11, 20, 21);
+    district(-side, -17, -11, 0, 1);
+    district(side, 11, 17, 7, 22);
+    district(-side, 11, 17, 20, 21);
+  }
+  return { seed, layout, land, deposits: centers };
 }
