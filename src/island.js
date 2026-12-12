@@ -1,10 +1,10 @@
-import * as T from "three";
+import { landscape } from "./landscape";
 import { key, dirs, bounds, plain } from "./terrain";
 const stones = {
-  0: [0x697e9b, 0xb1cee0, 0x8aaaca, 0x526b83],
-  1: [0xfd9147, 0xdd6533, 0xffb666, 0xef7839],
+  0: [0x637189, 0xa4b4c7, 0x788ca6, 0x434c61],
+  1: [0xdd873f, 0xac5534, 0xecaa69, 0xc66531],
   7: [0x46e6ea, 0x8cffff, 0x48bcf4, 0xe0ffff],
-  20: [0xc53a48, 0xe6574d, 0xff8972, 0xa22f39],
+  20: [0xbb4537, 0xb5533e, 0xdd8067, 0x913726],
   21: [0x9764df, 0xc787fe, 0xf3d7ff, 0x8156ce],
   22: [0xf5fafc, 0xb4ccda, 0xe4eff1, 0xcfcbd9],
 };
@@ -20,52 +20,57 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
     grid = group(scene);
   const wood = 0xab6c45,
     red = 0xfa503b;
-  const centers = deposits;
+  const centers = deposits,
+    cover = new Map();
   for (let x = -bounds; x <= bounds; x++)
     for (let z = -bounds; z <= bounds; z++) {
       const r = land(x, z);
       if (r === -2) continue;
       const clear = plain(x, z);
       const edge = dirs.some(([a, b]) => land(x + a, z + b) === -2);
-      if (edge) {
-        part(ground, 0x80e4de, x, -0.54, z, 2.05, 0.04, 2.05, "soft");
-        part(ground, 0xffe3a1, x, -0.43, z, 1.42, 0.26, 1.42, "soft");
-        if (rand() < 0.42)
-          part(
-            ground,
-            0xbeb7a1,
-            x + rand() - 0.5,
-            -0.27,
-            z + rand() - 0.5,
-            0.86,
-            0.48,
-            0.78,
-            "rock",
-          );
+      if (edge && rand() < 0.54) {
+        const [u, v] = dirs.find(([u, v]) => land(x + u, z + v) === -2);
+        const scale = rand() * 0.55 + 0.23;
+        part(
+          ground,
+          0xaaa493,
+          x + u * 1.12 + rand() * 0.33 - 0.16,
+          -0.36,
+          z + v * 1.12 + rand() * 0.33 - 0.16,
+          scale,
+          scale * 0.69,
+          scale * 0.88,
+          "stone",
+        );
       }
-      if (edge) part(ground, 0xcc9763, x, -0.24, z, 1, 0.29, 1);
-      let c = pick([0x9bd761, 0xa1db65, 0xa5dc67, 0x9ed863, 0xa2da62]);
-      part(ground, c, x, -0.075, z, 1, 0.15, 1);
       const tile = group(ground, x, 0, z);
       tile.userData.tile = key(x, z);
       if (r >= 0) {
         const main = centers.some(([a, b]) => x === a && z === b);
-        part(tile, stones[r][1], 0, 0.009, 0, 0.96, 0.035, 0.96, "soft");
-        for (let n = 0; n < 9; n++) {
-          const h = (0.2 + rand() * 0.38) * (main ? 1.55 : 0.94);
-          const o = part(
+        cover.set(key(x, z), 0.8);
+        const crystal = r === 7 || r === 21;
+        for (let n = 0; n < 14; n++) {
+          const size = n < 4 ? 0.4 + rand() * 0.22 : 0.09 + rand() * 0.23;
+          const h =
+            size *
+            (main ? 1.29 : 0.87) *
+            (crystal ? 1.56 : 1) *
+            (0.68 + rand() * 0.62);
+          const angle = n * 2.399,
+            rad = n < 4 ? 0.24 : 0.25 + rand() * 0.32;
+          const stone = part(
             tile,
             pick(stones[r]),
-            ((n % 3) - 1) * 0.285,
-            h * 0.24,
-            (Math.floor(n / 3) - 1) * 0.29,
-            0.38,
-            r === 7 || r === 21 ? h * 1.4 : h,
-            0.39,
-            "gem",
+            Math.cos(angle) * rad,
+            h * 0.2,
+            Math.sin(angle) * rad,
+            size,
+            h,
+            size * (0.66 + rand() * 0.46),
+            crystal && n < 7 ? "quartz" : "stone",
           );
-          o.rotation.y = rand() * 4;
-          o.rotation.z = rand() - 0.5;
+          stone.rotation.y = rand() * 6.28;
+          stone.rotation.z = rand() * 0.75 - 0.375;
         }
       } else {
         const dist = Math.hypot(x, z);
@@ -74,52 +79,53 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
           (!clear &&
             rand() < (Math.abs(x) >= 14 || Math.abs(z) > 20 ? 0.31 : 0.06))
         ) {
-          const h = 0.85 + rand() * 1.32;
-          if (z < -6 && x < 4 && x > -5 && (edge || z > -9)) {
-            part(tile, 0x91a590, 0, 0.17, 0, 1.55, h, 1.5, "rock");
-            part(tile, 0x78bb4e, 0, 0.38, 0, 1.49, h * 0.92, 1.43, "rock");
-          } else {
-            part(tile, wood, 0, 0.26, 0, 0.16, 0.62, 0.16, "round");
-            if (rand() < (z > 8 ? 0.23 : 0.65)) {
-              const shades = pick([
-                [0x238d65, 0x36ae65, 0x66c855],
-                [0x238273, 0x239b79, 0x38b776],
-                [0x539d38, 0x79ba30, 0xa4d433],
-              ]);
-              for (let n = 0; n < 3; n++)
-                part(
-                  tile,
-                  shades[n],
-                  0,
-                  0.18 + h * (0.33 + n * 0.212),
-                  0,
-                  0.96 - n * 0.18,
-                  h * 0.56,
-                  0.96 - n * 0.18,
-                  "cone",
-                );
-            } else {
-              let col =
-                z > 8
-                  ? pick([0xffac9b, 0xff8c98, 0xffcdb4, 0xea89b1])
-                  : pick([0x73c837, 0xffb83b, 0x3ab563, 0xb6d83e, 0x36be83]);
-              part(tile, col, 0, h * 0.6, 0, 1.1, h * 0.8, 1.07, "rock");
-              part(tile, col, 0.3, h * 0.45, 0.24, 0.64, 0.75, 0.69, "rock");
-            }
-          }
-          part(tile, 0x66b632, 0.29, 0.12, -0.31, 0.52, 0.48, 0.5, "rock");
+          cover.set(key(x, z), 0.95);
+          const h = 1.05 + rand() * 1.47;
+          const pine = rand() < (z > 8 ? 0.2 : 0.59);
+          const hue = pine
+            ? pick([0x428452, 0x286d58, 0x4c8a50, 0x357b5e])
+            : z > 8
+              ? pick([0xffac9b, 0xee91a7, 0xffcdb4, 0xc46883, 0x829d38])
+              : pick([0x83b044, 0xc5bb43, 0x54a44b, 0x8aa83d, 0x42964e]);
+          const width = pine ? 0.74 + h * 0.27 : 0.71 + h * 0.26;
+          part(tile, 0x705339, 0, h * 0.32, 0, 0.114, h * 0.64, 0.114, "taper");
+          part(
+            tile,
+            hue,
+            0,
+            0,
+            0,
+            width,
+            h,
+            width,
+            pine ? "pine" : "crown",
+          ).rotation.y = rand() * 6.28;
+          if (!pine)
+            for (const d of [-1, 1])
+              part(
+                tile,
+                wood,
+                d * 0.12,
+                h * 0.405,
+                0,
+                0.055,
+                h * 0.32,
+                0.055,
+                "taper",
+              ).rotation.z = -d * 0.58;
+          part(tile, 0x719737, 0.29, -0.112, -0.31, 0.47, 0.42, 0.45, "crown");
         } else if (!clear && dist > 5 && rand() < 0.13) {
           for (let n = 0; n < 3; n++)
             part(
               tile,
-              pick([0x61b537, 0x81c62f, 0x48b858]),
+              pick([0x739934, 0x86ad44, 0x5d9444]),
               rand() * 0.54 - 0.27,
-              0.12,
+              -0.14,
               rand() * 0.4 - 0.2,
               0.47,
               0.3 + rand() * 0.43,
               0.5,
-              "rock",
+              "crown",
             );
         } else if (rand() < (clear ? 0.13 : 0.38)) {
           let a = rand() - 0.5,
@@ -144,17 +150,6 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
               );
           }
         }
-        for (let j = 0; j < (clear ? 1 : 3); j++)
-          part(
-            tile,
-            pick([0xbce775, 0x8ece52]),
-            rand() - 0.5,
-            0.004,
-            rand() - 0.5,
-            0.05 + rand() * 0.12,
-            0.006,
-            0.05,
-          );
       }
       for (let a of [0, 1])
         part(
@@ -169,23 +164,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
         );
     }
   // Tidal shallows and a working light on the east breakwater.
-  let sea = part(scene, 0x54cde5, 0, -0.585, 0, 480, 0.1, 480);
-  sea.material = new T.MeshBasicMaterial({ color: 0x50cce4 });
-  for (let i = 0; i < 650; i++) {
-    const x = 82 * rand() - 41,
-      z = 82 * rand() - 41;
-    if (land(Math.round(x), Math.round(z)) !== -2) continue;
-    part(
-      ground,
-      pick([0x87e4f5, 0x97e9fa, 0x53c9ea]),
-      x,
-      -0.514,
-      z,
-      0.14 + rand() * 0.73,
-      0.01,
-      0.034 + rand() * 0.05,
-    );
-  }
+  const coast = landscape(scene, land, cover);
   const light = group(ground, 16, -0.36, -1.7);
   part(light, 0x99a6a0, 0, 0, 0, 2.5, 1.06, 2.35, "rock");
   part(light, snow, 0, 0.5, 0, 1.37, 0.22, 1.37, "round");
@@ -239,7 +218,9 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
     show,
     grid,
     centers,
+    dispose: coast.dispose,
     animate(t) {
+      coast.update(t);
       boat.position.y = -0.43 + Math.sin(t * 2) * 0.042;
       boat.rotation.z = Math.sin(t * 1.7) * 0.06;
       birds.forEach((b, i) => {

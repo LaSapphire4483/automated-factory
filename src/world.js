@@ -5,9 +5,9 @@ import { dirs, key, names, recipe, goods as products, bounds } from "./game";
 import { group, part, machine, cargo, arrow } from "./models";
 import { island } from "./island";
 function lights(scene) {
-  scene.add(new T.HemisphereLight(0xfffcfa, 0xceebff, 1.83));
-  const sun = new T.DirectionalLight(0xfff3d7, 2.08);
-  sun.position.set(-20, 37.5, 17.5);
+  scene.add(new T.HemisphereLight(0xc0dcff, 0xffe1c2, 1.52));
+  const sun = new T.DirectionalLight(0xffedd1, 2.34);
+  sun.position.set(-24, 36, -18);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
     left: -36,
@@ -20,7 +20,7 @@ function lights(scene) {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.025;
-  sun.shadow.radius = 3;
+  sun.shadow.radius = 2.1;
   scene.add(sun);
   scene.children.filter((o) => o.isLight).forEach((o) => o.layers.enableAll());
 }
@@ -68,16 +68,17 @@ export function world(canvas, regionMap) {
     /swiftshader|llvmpipe|software/i.test(
       gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
     );
-  renderer.shadowMap.type = software ? T.BasicShadowMap : T.PCFShadowMap;
+  renderer.shadowMap.type = T.PCFShadowMap;
   const cache = backdrop(renderer, scene, cam);
   renderer.shadowMap.autoUpdate = false;
   lights(scene);
   let terrainRoot = group(scene);
-  let { grid, show, animate } = island(terrainRoot, regionMap);
+  let { grid, show, animate, dispose } = island(terrainRoot, regionMap);
   function switchIsland(next) {
     if (next.seed === regionMap.seed && next.layout === regionMap.layout)
       return;
     sync({ map: {} });
+    dispose();
     scene.remove(terrainRoot);
     terrainRoot.traverse((o) => {
       if (o.isInstancedMesh) {
@@ -87,7 +88,7 @@ export function world(canvas, regionMap) {
     });
     terrainRoot = group(scene);
     regionMap = next;
-    ({ grid, show, animate } = island(terrainRoot, next));
+    ({ grid, show, animate, dispose } = island(terrainRoot, next));
     home();
   }
   const cursor = group(scene);

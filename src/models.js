@@ -1,3 +1,4 @@
+import { crown, outcrop, naturalFinish } from "./nature";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
@@ -9,6 +10,10 @@ export const navy = 0x344860,
   gold = 0xffc537,
   teal = 0x16b8a2;
 function shape(type) {
+  if (!geometries.has(type) && ["pine", "crown"].includes(type))
+    geometries.set(type, crown(type === "pine"));
+  if (!geometries.has(type) && ["stone", "quartz"].includes(type))
+    geometries.set(type, outcrop(type === "quartz"));
   if (!geometries.has(type)) {
     const g =
       type === "soft"
@@ -47,17 +52,30 @@ export function part(parent, color, x, y, z, w, h, d, type = "box") {
 // Share one draw call per geometry for the island, including vegetation that can be cleared.
 export function batch(root) {
   const buckets = new Map(),
+    finishes = new Map(),
     tiles = new Map();
   root.updateMatrixWorld();
   root.traverse((obj) => {
     if (!obj.isMesh) return;
-    if (!buckets.has(obj.geometry)) buckets.set(obj.geometry, []);
-    buckets.get(obj.geometry).push(obj);
+    const point = obj.matrixWorld.elements;
+    const cell = obj.geometry.userData.surface
+      ? Math.floor(point[12] / 8) + "," + Math.floor(point[14] / 8)
+      : "";
+    const id = obj.geometry.id + ":" + cell;
+    if (!buckets.has(id)) buckets.set(id, []);
+    buckets.get(id).push(obj);
   });
   root.clear();
-  const mat = new T.MeshLambertMaterial({ flatShading: true });
-  for (const [geometry, objects] of buckets) {
-    const mesh = new T.InstancedMesh(geometry, mat, objects.length);
+  const mat = new T.MeshLambertMaterial();
+  for (const objects of buckets.values()) {
+    const geometry = objects[0].geometry;
+    const kind = geometry.userData.surface;
+    if (kind && !finishes.has(kind)) finishes.set(kind, naturalFinish(kind));
+    const mesh = new T.InstancedMesh(
+      geometry,
+      finishes.get(kind) ?? mat,
+      objects.length,
+    );
     mesh.castShadow = mesh.receiveShadow = true;
     objects.forEach((obj, i) => {
       mesh.setMatrixAt(i, obj.matrixWorld);
@@ -68,6 +86,7 @@ export function batch(root) {
         tiles.get(id).push([mesh, i, obj.matrixWorld]);
       }
     });
+    mesh.computeBoundingSphere();
     root.add(mesh);
   }
   const hidden = new T.Matrix4().makeScale(0, 0, 0);
