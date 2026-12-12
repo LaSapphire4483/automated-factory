@@ -57,11 +57,29 @@ function fresh() {
   };
 }
 const costs = [20, 60, 100];
+export function requirement(s) {
+  if (s.level === 0 && s.sold[2] + s.sold[3] < 1) return "先出售 1 块金属锭";
+  if (s.level === 1 && s.sold[4] + s.sold[5] < 5)
+    return "先出售 5 件齿轮或线圈";
+  if (s.level === 2 && !s.sold[6]) return "先出售 1 台电机";
+  return "";
+}
 function game(initial = fresh()) {
   let s = initial;
   function build(x, z, k, d) {
     let id = key(x, z),
       r = land(x, z);
+    if (
+      !Number.isInteger(x) ||
+      !Number.isInteger(z) ||
+      !Number.isInteger(k) ||
+      k < 0 ||
+      k > 7 ||
+      !Number.isInteger(d) ||
+      d < 0 ||
+      d > 3
+    )
+      return "无效的建造指令";
     if (k === 7) {
       if (!s.map[id]) return "这里没有设备";
       s.cash += price[s.map[id].k];
@@ -91,12 +109,12 @@ function game(initial = fresh()) {
   function study() {
     let l = s.level,
       c = costs[l];
-    if (!c || s.xp < c) return false;
+    if (!c || s.xp < c || requirement(s)) return false;
     s.xp -= c;
     s.level++;
     return true;
   }
-  function tick() {
+  function tick(onSale) {
     s.t++;
     let all = Object.values(s.map),
       speed = s.level === 3 ? 1.5 : 1;
@@ -135,6 +153,7 @@ function game(initial = fresh()) {
         if (!b || !accepts(b, i)) continue;
         if (b.k === 3) {
           s.cash += value[i];
+          onSale?.(b, value[i]);
           s.sold[i]++;
           s.xp += [1, 1, 3, 3, 6, 6, 15][i];
           b.n++;
@@ -193,11 +212,27 @@ function read(raw) {
       id !== key(m.x, m.z) ||
       land(m.x, m.z) === -2 ||
       !item(m.k) ||
+      unlock[m.k] > v.level ||
+      m.born > v.t ||
+      m.busy > v.t - m.born ||
+      m.bag?.length > 6 ||
       (!m.k && land(m.x, m.z) < 0) ||
       !nat(m.d) ||
       m.d > 3 ||
       !Array.isArray(m.bag) ||
       !m.bag.every(item) ||
+      !m.bag.every(
+        (i) =>
+          recipes.some(([k, need]) => k === m.k && need.includes(i)) &&
+          m.bag.filter((j) => j === i).length <= 3,
+      ) ||
+      (m.out !== null &&
+        m.k !== 1 &&
+        m.k !== 6 &&
+        (m.p !== 1 ||
+          (m.k === 0
+            ? m.out !== land(m.x, m.z)
+            : !recipes.some(([k, , out]) => k === m.k && out === m.out)))) ||
       !(m.out === null || item(m.out)) ||
       !Number.isFinite(m.p) ||
       m.p < 0 ||

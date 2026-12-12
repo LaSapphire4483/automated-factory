@@ -1,267 +1,699 @@
-import './style.css'
-import {createElement,FlaskConical,PackageCheck,Pause,Play,Settings,Flag,ChevronUp,ChartNoAxesCombined,BookOpen,LocateFixed,RotateCw,Plus,Minus,X,LockKeyhole,Hammer,Mouse,Move,Orbit,Check} from 'lucide'
-import {game,read,key,land,names,price,unlock,goods,tech,costs,value,recipe,dirs} from './game'
-import {world} from './world'
-const icons={FlaskConical,PackageCheck,Pause,Play,Settings,Flag,ChevronUp,ChartNoAxesCombined,BookOpen,LocateFixed,RotateCw,Plus,Minus,X,LockKeyhole,Hammer,Mouse,Move,Orbit,Check}
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]
-const svg=name=>createElement(icons[name]).outerHTML
-for(const el of $$('[data-icon]'))el.innerHTML=svg(el.dataset.icon)
-const canvas=$('#bay'),dialog=$('dialog'),article=$('article')
-const prefix='sunnybay-v1-'
-let g=game(),s=g.s,tool=-1,dir=0,speed=1,lastSpeed=1,hover=null,selected=null,toastId
-let history=[],elapsed=0,clock=0,protectedSave=false
-function toast(msg){
- $('#toast').textContent=msg;$('#toast').hidden=false
- clearTimeout(toastId);toastId=setTimeout(()=>$('#toast').hidden=true,2400)
+import "./style.css";
+import {
+  createElement,
+  FlaskConical,
+  PackageCheck,
+  Pause,
+  Play,
+  Settings,
+  Flag,
+  ChevronUp,
+  ChartNoAxesCombined,
+  BookOpen,
+  LocateFixed,
+  RotateCw,
+  Plus,
+  Minus,
+  X,
+  LockKeyhole,
+  Hammer,
+  Mouse,
+  Move,
+  Orbit,
+} from "lucide";
+import {
+  game,
+  read,
+  requirement,
+  key,
+  land,
+  names,
+  price,
+  unlock,
+  goods,
+  tech,
+  costs,
+  value,
+  recipe,
+  dirs,
+} from "./game";
+import { world } from "./world";
+const icons = {
+  FlaskConical,
+  PackageCheck,
+  Pause,
+  Play,
+  Settings,
+  Flag,
+  ChevronUp,
+  ChartNoAxesCombined,
+  BookOpen,
+  LocateFixed,
+  RotateCw,
+  Plus,
+  Minus,
+  X,
+  LockKeyhole,
+  Hammer,
+  Mouse,
+  Move,
+  Orbit,
+};
+const $ = (s) => document.querySelector(s),
+  $$ = (s) => [...document.querySelectorAll(s)];
+const svg = (name) => createElement(icons[name]).outerHTML;
+for (const el of $$("[data-icon]")) el.innerHTML = svg(el.dataset.icon);
+const canvas = $("#bay"),
+  dialog = $("dialog"),
+  article = $("article");
+const prefix = "sunnybay-v1-";
+let g = game(),
+  s = g.s,
+  tool = -1,
+  dir = 0,
+  speed = 1,
+  lastSpeed = 1,
+  hover = null,
+  selected = null,
+  toastId;
+let history = [],
+  elapsed = 0,
+  clock = 0,
+  protectedSave = false;
+function toast(msg) {
+  $("#toast").textContent = msg;
+  $("#toast").hidden = false;
+  clearTimeout(toastId);
+  toastId = setTimeout(() => ($("#toast").hidden = true), 2400);
 }
-try{
- const raw=localStorage.getItem(prefix+'auto')
- if(raw)s=read(raw)
- g=game(s)
-}catch{protectedSave=true;toast('自动存档读取失败，已保留原档')}
-function save(slot){
- if(slot==='auto'&&protectedSave)return
- try{
- localStorage.setItem(prefix+slot,JSON.stringify(s))
- if(slot==='manual')toast('已保存到本机')
- }catch{protectedSave=true;toast('保存失败，请检查浏览器存储权限或空间')}
+try {
+  const raw = localStorage.getItem(prefix + "auto");
+  if (raw) s = read(raw);
+  g = game(s);
+} catch {
+  protectedSave = true;
+  toast("自动存档读取失败，已保留原档");
 }
-const view=init()
-function init(){
- try{return world(canvas)}
- catch(e){$('#toast').hidden=false;$('#toast').textContent='3D 初始化失败，请启用 WebGL 2 和硬件加速后刷新';throw e}
+function save(slot) {
+  if (slot === "auto" && protectedSave) return;
+  try {
+    localStorage.setItem(prefix + slot, JSON.stringify(s));
+    if (slot === "manual") toast("已保存到本机");
+  } catch {
+    protectedSave = true;
+    toast("保存失败，请检查浏览器存储权限或空间");
+  }
 }
-const img=i=>'<img draggable="false" alt="" src="'+view.thumbnails[i]+'">'
-const marks=view.centers.map(([x,z])=>{
- const el=document.createElement('div'),i=land(x,z)
- el.innerHTML=img(i+7)+goods[i]
- $('#markers').append(el)
- return {x,z,el}
-})
-function labels(){
- for(const {x,z,el} of marks){
-  const [a,b]=view.screen(x,z,.74)
-  el.style.left=a+'px';el.style.top=b+'px'
-  el.hidden=!!s.map[key(x,z)]||tool>0
- }
+const view = init();
+function init() {
+  try {
+    return world(canvas);
+  } catch (e) {
+    $("#toast").hidden = false;
+    $("#toast").textContent = "3D 初始化失败，请启用 WebGL 2 和硬件加速后刷新";
+    throw e;
+  }
 }
-const tips=['放在铁矿或铜矿上，每 2.5 秒采集一份','沿箭头运输，可按住拖动铺设','铁矿 → 铁锭，铜矿 → 铜锭','接收任意货物，自动换取资金与研究点','2 铁锭 → 齿轮，2 铜锭 → 线圈','齿轮 + 线圈 → 电机','向前、右、左轮流送货，跳过堵塞出口','全额退回造价，机内货物会清空']
-function dock(){
- $('#tools').innerHTML=names.concat('拆除').map((name,k)=>{
- const locked=unlock[k]>s.level
- return '<button data-k="'+k+'" title="'+tips[k]+'" class="tool '+(locked?'locked':'')+'"><kbd>'+(k===7?'X':k+1)+'</kbd>'+(k===7?svg('Hammer'):img(k))+name+(locked?svg('LockKeyhole'):k===7?'<small>全额返还</small>':'<strong>'+price[k]+'</strong>')+'</button>'
- }).join('')
- $$('.tool').forEach((b,k)=>b.onclick=()=>choose(tool===k?-1:k))
+const img = (i) =>
+  '<img draggable="false" alt="" src="' + view.thumbnails[i] + '">';
+const marks = view.centers.map(([x, z]) => {
+  const el = document.createElement("div"),
+    i = land(x, z);
+  el.innerHTML = img(i + 7) + goods[i];
+  $("#markers").append(el);
+  return { x, z, el };
+});
+const flow = new Map();
+function direction(d) {
+  const [x, z] = dirs[d],
+    a = view.screen(0, 0),
+    b = view.screen(x, z);
+  return Math.atan2(b[1] - a[1], b[0] - a[0]);
 }
-function choose(k){
- if(unlock[k]>s.level)return page('科技')
- tool=k;selected=null;hover=null
- canvas.style.cursor=tool<0?'grab':'crosshair'
- $$('.tool').forEach((b,i)=>b.classList.toggle('selected',tool===i))
- const hint=$('#hint')
- hint.innerHTML=tool<0? (innerWidth<680?'单指平移 · 双指缩放 · 轻触设备查看':svg('Move')+'拖动平移　'+svg('Orbit')+'右键旋转　'+svg('Mouse')+'滚轮缩放'):
- tips[tool]+(tool<7&&tool!==3?'<button id="turn">'+svg('RotateCw')+' R '+['→','↓','←','↑'][dir]+'</button>':'')+'<button id="cancel">取消</button>'
- if($('#turn'))$('#turn').onclick=()=>{dir=(dir+1)%4;choose(tool)}
- if($('#cancel'))$('#cancel').onclick=()=>choose(-1)
- labels();inspect()
+function labels() {
+  for (const [id, node] of flow)
+    if (!s.map[id] || s.map[id].k === 1 || s.map[id].k === 3) {
+      node.remove();
+      flow.delete(id);
+    }
+  for (const [id, m] of Object.entries(s.map)) {
+    if (m.k === 3 || m.k === 1) continue;
+    if (!flow.has(id)) {
+      const node = document.createElement("span");
+      node.className = "flow";
+      node.textContent = "➜";
+      $("#markers").append(node);
+      flow.set(id, node);
+    }
+    const node = flow.get(id),
+      [dx, dz] = dirs[m.d];
+    const [x, y] = view.screen(m.x + 0.48 * dx, m.z + 0.48 * dz, 0.78);
+    node.style.left = x + "px";
+    node.style.top = y + "px";
+    node.style.transform =
+      "translate(-50%,-50%) rotate(" + direction(m.d) + "rad)";
+    node.hidden = tool < 0 && (!selected || id !== key(...selected));
+  }
+  if ($("#bearing"))
+    $("#bearing").style.transform = "rotate(" + direction(dir) + "rad)";
+
+  for (const { x, z, el } of marks) {
+    const [a, b] = view.screen(x, z, 0.96);
+    el.style.left = a + "px";
+    el.style.top = b + "px";
+    el.hidden =
+      !!s.map[key(x, z)] ||
+      tool > 0 ||
+      a < 33 ||
+      a > innerWidth - 33 ||
+      b < 78 ||
+      b > innerHeight - 153;
+  }
 }
-function refresh(){
- view.sync(s);labels();hud()
+const tips = [
+  "放在铁矿或铜矿上，每 2.5 秒采集一份",
+  "沿箭头运输，可按住拖动铺设",
+  "铁矿 → 铁锭，铜矿 → 铜锭",
+  "接收任意货物，自动换取资金与研究点",
+  "2 铁锭 → 齿轮，2 铜锭 → 线圈",
+  "齿轮 + 线圈 → 电机",
+  "向前、右、左轮流送货，跳过堵塞出口",
+  "全额退回造价，机内货物会清空",
+];
+function dock() {
+  $("#tools").innerHTML = names
+    .concat("拆除")
+    .map((name, k) => {
+      const locked = unlock[k] > s.level;
+      return (
+        '<button data-k="' +
+        k +
+        '" title="' +
+        tips[k] +
+        '" class="tool ' +
+        (locked ? "locked" : "") +
+        '"><kbd>' +
+        (k === 7 ? "X" : k + 1) +
+        "</kbd>" +
+        (k === 7 ? svg("Hammer") : img(k)) +
+        name +
+        (locked
+          ? svg("LockKeyhole")
+          : k === 7
+            ? "<small>全额返还</small>"
+            : "<strong>" + price[k] + "</strong>") +
+        "</button>"
+      );
+    })
+    .join("");
+  $$(".tool").forEach(
+    (b, k) => (b.onclick = () => choose(tool === k ? -1 : k)),
+  );
 }
-function replace(state){
- g=game(state);s=g.s;history=[];elapsed=0;protectedSave=false
- dock();choose(-1);refresh();save('auto')
+function choose(k) {
+  if (unlock[k] > s.level) return page("科技");
+  tool = k;
+  selected = null;
+  hover = null;
+  canvas.style.cursor = tool < 0 ? "grab" : "crosshair";
+  $$(".tool").forEach((b, i) => b.classList.toggle("selected", tool === i));
+  const hint = $("#hint");
+  hint.innerHTML =
+    tool < 0
+      ? innerWidth < 680
+        ? "单指平移 · 双指缩放 · 轻触设备查看"
+        : svg("Move") +
+          "拖动平移　" +
+          svg("Orbit") +
+          "右键旋转　" +
+          svg("Mouse") +
+          "滚轮缩放"
+      : tips[tool] +
+        (tool < 7 && tool !== 3
+          ? '<button id="turn">' +
+            svg("RotateCw") +
+            ' R <span id="bearing">➜</span></button>'
+          : "") +
+        '<button id="cancel">取消</button>';
+  if ($("#turn"))
+    $("#turn").onclick = () => {
+      const at = hover;
+      dir = (dir + 1) % 4;
+      choose(tool);
+      hover = at;
+    };
+  if ($("#cancel")) $("#cancel").onclick = () => choose(-1);
+  labels();
+  inspect();
 }
-function inspect(){
- const el=$('#inspect'),m=selected&&s.map[key(...selected)]
- el.hidden=!m
- if(!m)return
- const status=m.k===3?'自动出售':m.out!==null&&m.p>=1?'出口堵塞':m.k===0||recipe(m)||m.out!==null?'运行中':'等待来料'
- const count=m.k===3?'已出售':m.k===1||m.k===6?'已转运':'已生产'
- const text='<div class="row"><b>'+names[m.k]+' · '+status+'</b><button id="hide">'+svg('X')+'</button></div>'+tips[m.k]+'<br>'+count+' '+m.n+(m.k!==3?'　利用率 '+Math.round(m.busy/Math.max(1,s.t-m.born)*100)+'%':'')+
- (m.bag.length?'<br>库存 '+m.bag.map(i=>goods[i]).join('、'):'')+
- (m.out!==null?'<br>货物 '+goods[m.out]:'')+
- '<div class="row">'+(m.k!==3?'<button class="primary" id="redirect">旋转 '+['→','↓','←','↑'][m.d]+'</button>':'')+'<button id="remove" class="danger">拆除 +'+price[m.k]+'</button></div>'
- if(el.dataset.last===text)return
- el.dataset.last=text;el.innerHTML=text
- $('#hide').onclick=()=>choose(-1)
- if($('#redirect'))$('#redirect').onclick=()=>{m.d=(m.d+1)%4;refresh()}
- $('#remove').onclick=()=>{g.build(m.x,m.z,7,0);choose(-1);refresh()}
+function refresh() {
+  view.sync(s);
+  labels();
+  hud();
 }
-function total(){return s.sold.reduce((a,b)=>a+b,0)}
-function hud(){
- $('#money').textContent=s.cash.toLocaleString('en-US')
- $('#points').textContent=s.xp
- $('#rate').textContent=history.length
- $('[data-page="科技"]').classList.toggle('ready',s.xp>=costs[s.level])
- const has=k=>Object.values(s.map).some(m=>m.k===k)
- const ingot=s.sold[2]+s.sold[3],part=s.sold[4]+s.sold[5]
- let title,steps
- if(!total()){
- title='第一条生产线';steps=[['在矿床上放置采矿机',has(0)],['沿出口铺设传送带',has(1)],['连接发货站，出售货物',false]]
- }else if(!s.level){
- title='冶炼金属';steps=[['在发货前接入熔炉',has(2)||ingot],['出售一块金属锭',ingot],['研究精密冲压 '+Math.min(s.xp,20)+' / 20',s.xp>=20]]
- }else if(s.level===1){
- title='精密零件';steps=[['制造齿轮或线圈',s.made[4]+s.made[5]],['出售零件 '+Math.min(part,5)+' / 5',part>=5],['研究电机装配 '+Math.min(s.xp,60)+' / 60',s.xp>=60]]
- }else{
- title=s.sold[6]>=20&&s.level===3?'晴湾工业大亨':'电机订单'
- steps=[['两路零件接入组装厂',s.made[6]],['交付电机 '+Math.min(s.sold[6],20)+' / 20',s.sold[6]>=20],['研究全线提速',s.level===3]]
- }
- $('#taskname').textContent=title
- const text=steps.map(([t,b])=>'<div class="step '+(b?'done':'')+'">'+t+'</div>').join('')+'<div class="track"><div style="width:'+steps.filter(a=>a[1]).length/steps.length*100+'%"></div></div>'
- if($('#steps').dataset.last!==text){$('#steps').dataset.last=text;$('#steps').innerHTML=text}
- inspect()
+function replace(state) {
+  g = game(state);
+  s = g.s;
+  history = [];
+  elapsed = 0;
+  protectedSave = false;
+  dock();
+  choose(-1);
+  refresh();
+  save("auto");
 }
-$('#fold').onclick=()=>$('#mission').classList.toggle('folded')
-if(innerWidth<680||innerHeight<520)$('#fold').click()
-function page(name){
- $('.heading b').textContent=name
- if(name==='科技'){
- article.innerHTML='<p>出售货物获得研究点。加工越深入，单件回报越高。当前拥有 '+s.xp+' 点。</p>'+tech.map((t,i)=>'<div class="row"><div>'+('0'+(i+1))+'　'+t+'<br><small>'+['解锁冲压机、分流器及两种零件','解锁组装厂与电机配方','提升生产速度与传送速度'][i]+'</small></div><button class="primary" '+(s.level!==i||s.xp<costs[i]?'disabled':'')+' data-study>'+ (s.level>i?'已完成':costs[i]+' 点研究')+'</button></div>').join('')
- $$('[data-study]').forEach(b=>b.onclick=()=>{
- if(g.study()){
- dock();choose(-1);hud();dialog.close();toast('研究完成 · '+tech[s.level-1]);save('auto')
- }
- })
- }else if(name==='统计'){
- article.innerHTML='<p>设备 '+Object.keys(s.map).length+' 台　累计出货 '+total()+' 件　近一分钟 '+history.length+' 件</p><div class="row">物品<span>生产 / 售出 / 单价</span></div>'+goods.map((n,i)=>'<div class="row"><span>'+img(7+i)+n+'</span><span>'+s.made[i]+'　/　'+s.sold[i]+'　/　'+value[i]+'</span></div>').join('')
- }else if(name==='手册'){
- article.innerHTML='<b>01　从矿床到发货站</b><p>点击采矿机，再点带标签的铁矿或铜矿。默认朝右下，在白色箭头指向的下一格放传送带，再接发货站。相邻机器也能直接交接。树木会自动让位，水域不可建造。</p><b>02　打造更值钱的产品</b><p>铁矿 → 熔炉 → 铁锭 × 2 → 冲压机 → 齿轮<br>铜矿 → 熔炉 → 铜锭 × 2 → 冲压机 → 线圈<br>齿轮 + 线圈 → 组装厂 → 电机</p><p>任意侧可进料，沿箭头出料。分流器依次尝试前、右、左。若机器堵塞，检查出口方向、原料类型及下游库存。拆除全额返款，清空其中货物。</p><b>03　操作</b><p>空手点设备查看或旋转。1–7 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>'
- }else{
- article.innerHTML='<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">晴湾工厂 · v0.1<button class="danger" id="reset">重新开始</button></div>'
- $('#save').onclick=()=>{save('manual');dialog.close()}
- $('#load').onclick=()=>{
- try{
- const raw=localStorage.getItem(prefix+'manual')
- if(!raw){dialog.close();toast('还没有手动存档');return}
- const state=read(raw)
- if(confirm('使用手动存档覆盖当前进度？')){replace(state);dialog.close();toast('已读取存档')}
- }catch{dialog.close();toast('存档不可读，当前进度未改变')}
- }
- $('#reset').onclick=()=>{if(confirm('重置当前岛屿？手动存档将保留。')){replace(game().s);dialog.close()}}
- }
- dialog.showModal()
+function inspect() {
+  const el = $("#inspect"),
+    m = selected && s.map[key(...selected)];
+  el.hidden = !m;
+  if (!m) return;
+  const status =
+    m.k === 3
+      ? "自动出售"
+      : m.out !== null && m.p >= 1
+        ? "出口堵塞"
+        : m.k === 0 || recipe(m) || m.out !== null
+          ? "运行中"
+          : "等待来料";
+  const count =
+    m.k === 3 ? "已出售" : m.k === 1 || m.k === 6 ? "已转运" : "已生产";
+  const text =
+    '<div class="row"><b>' +
+    names[m.k] +
+    " · " +
+    status +
+    '</b><button id="hide">' +
+    svg("X") +
+    "</button></div>" +
+    tips[m.k] +
+    "<br>" +
+    count +
+    " " +
+    m.n +
+    (m.k !== 3
+      ? "　利用率 " +
+        Math.round((m.busy / Math.max(1, s.t - m.born)) * 100) +
+        "%"
+      : "") +
+    (m.bag.length ? "<br>库存 " + m.bag.map((i) => goods[i]).join("、") : "") +
+    (m.out !== null ? "<br>货物 " + goods[m.out] : "") +
+    '<div class="row">' +
+    (m.k !== 3
+      ? '<button class="primary" id="redirect">旋转 ' +
+        ["→", "↓", "←", "↑"][m.d] +
+        "</button>"
+      : "") +
+    '<button id="remove" class="danger">拆除 +' +
+    price[m.k] +
+    "</button></div>";
+  if (el.dataset.last === text && el.dataset.id === key(...selected)) return;
+  el.dataset.id = key(...selected);
+  el.dataset.last = text;
+  el.innerHTML = text;
+  $("#hide").onclick = () => choose(-1);
+  if ($("#redirect"))
+    $("#redirect").onclick = () => {
+      m.d = (m.d + 1) % 4;
+      refresh();
+    };
+  $("#remove").onclick = () => {
+    g.build(m.x, m.z, 7, 0);
+    choose(-1);
+    refresh();
+  };
 }
-$$('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page))
-$('#close').onclick=()=>dialog.close()
-dialog.onclick=e=>{if(e.target===dialog&&e.target!==document.elementFromPoint(e.clientX,e.clientY)?.closest('article')&& !dialog.matches(':hover'))dialog.close()}
-function setSpeed(n){
- speed=n;if(n)lastSpeed=n
- $$('[data-speed]').forEach(b=>b.classList.toggle('active',+b.dataset.speed===speed))
+function total() {
+  return s.sold.reduce((a, b) => a + b, 0);
 }
-$$('[data-speed]').forEach(b=>b.onclick=()=>setSpeed(+b.dataset.speed))
-function camera(fn){fn();labels();hover=null}
-$('#home').onclick=()=>camera(view.home)
-$('#rotate').onclick=()=>camera(()=>view.spin(Math.PI/4))
-$('#plus').onclick=()=>camera(()=>view.zoom(.8))
-$('#minus').onclick=()=>camera(()=>view.zoom(1.25))
-window.addEventListener('resize',labels)
-window.addEventListener('keydown',e=>{
- if(dialog.open||e.metaKey||e.ctrlKey||e.altKey)return
- const k=e.key.toLowerCase()
- if(k===' '){e.preventDefault();setSpeed(speed?0:lastSpeed)}
- if(k==='escape')choose(-1)
- if(k==='r'){if(selected)$('#redirect')?.click();else $('#turn')?.click()}
- if(k==='q'||k==='e')camera(()=>view.spin(k==='q'?-.32:.32))
- if(k==='h')camera(view.home)
- if(k==='x')choose(7)
- if(/^[1-7]$/.test(k))choose(+k-1)
-})
-function tile(e){
- if(tool===0){
- for(const {el,x,z} of marks){
- const rect=el.getBoundingClientRect()
- if(e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom)return [x,z]
- }
- }
- return view.pick(e.clientX,e.clientY,tool===-1||tool===7)
+function hud() {
+  $("#money").textContent = s.cash.toLocaleString("en-US");
+  $("#points").textContent = s.xp;
+  $("#rate").textContent = history.length;
+  $('[data-page="科技"]').classList.toggle(
+    "ready",
+    s.xp >= costs[s.level] && !requirement(s),
+  );
+  const has = (k) => Object.values(s.map).some((m) => m.k === k);
+  const ingot = s.sold[2] + s.sold[3],
+    part = s.sold[4] + s.sold[5];
+  let title, steps;
+  if (!total()) {
+    title = "第一条生产线";
+    steps = [
+      ["在矿床上放置采矿机", has(0)],
+      ["沿出口铺设传送带", has(1)],
+      ["连接发货站，出售货物", false],
+    ];
+  } else if (!s.level) {
+    title = "冶炼金属";
+    steps = [
+      ["在发货前接入熔炉", has(2) || ingot],
+      ["出售一块金属锭", ingot],
+      ["研究精密冲压 " + Math.min(s.xp, 20) + " / 20", s.xp >= 20],
+    ];
+  } else if (s.level === 1) {
+    title = "精密零件";
+    steps = [
+      ["制造齿轮或线圈", s.made[4] + s.made[5]],
+      ["出售零件 " + Math.min(part, 5) + " / 5", part >= 5],
+      ["研究电机装配 " + Math.min(s.xp, 60) + " / 60", s.xp >= 60],
+    ];
+  } else {
+    title = s.sold[6] >= 20 && s.level === 3 ? "晴湾工业大亨" : "电机订单";
+    steps = [
+      ["两路零件接入组装厂", s.made[6]],
+      ["交付电机 " + Math.min(s.sold[6], 20) + " / 20", s.sold[6] >= 20],
+      ["研究全线提速", s.level === 3],
+    ];
+  }
+  $("#taskname").textContent = title;
+  const text =
+    steps
+      .map(
+        ([t, b]) =>
+          '<div class="step ' + (b ? "done" : "") + '">' + t + "</div>",
+      )
+      .join("") +
+    '<div class="track"><div style="width:' +
+    (steps.filter((a) => a[1]).length / steps.length) * 100 +
+    '%"></div></div>';
+  if ($("#steps").dataset.last !== text) {
+    $("#steps").dataset.last = text;
+    $("#steps").innerHTML = text;
+  }
+  inspect();
 }
-function place(at){
- if(tool===-1){
- selected=s.map[key(...at)]?at:null
- if(!selected&&land(...at)>=0)toast(goods[land(...at)]+'矿床 · 选择采矿机开采')
- inspect()
- }else{
- const err=g.build(...at,tool,dir)
- if(err)toast(err)
- else refresh()
- }
+$("#fold").onclick = () => $("#mission").classList.toggle("folded");
+if (innerWidth < 680 || innerHeight < 520) $("#fold").click();
+function page(name) {
+  $(".heading b").textContent = name;
+  if (name === "科技") {
+    article.innerHTML =
+      "<p>出售货物获得研究点。加工越深入，单件回报越高。当前拥有 " +
+      s.xp +
+      " 点。" +
+      requirement(s) +
+      "</p>" +
+      tech
+        .map(
+          (t, i) =>
+            '<div class="row"><div>' +
+            ("0" + (i + 1)) +
+            "　" +
+            t +
+            "<br><small>" +
+            [
+              "解锁冲压机、分流器及两种零件",
+              "解锁组装厂与电机配方",
+              "提升生产速度与传送速度",
+            ][i] +
+            '</small></div><button class="primary" ' +
+            (s.level !== i || s.xp < costs[i] || requirement(s)
+              ? "disabled"
+              : "") +
+            " data-study>" +
+            (s.level > i ? "已完成" : costs[i] + " 点研究") +
+            "</button></div>",
+        )
+        .join("");
+    $$("[data-study]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (g.study()) {
+            dock();
+            choose(-1);
+            hud();
+            dialog.close();
+            toast("研究完成 · " + tech[s.level - 1]);
+            save("auto");
+          }
+        }),
+    );
+  } else if (name === "统计") {
+    article.innerHTML =
+      "<p>设备 " +
+      Object.keys(s.map).length +
+      " 台　累计出货 " +
+      total() +
+      " 件　近一分钟 " +
+      history.length +
+      ' 件</p><div class="row">物品<span>生产 / 售出 / 单价</span></div>' +
+      goods
+        .map(
+          (n, i) =>
+            '<div class="row"><span>' +
+            img(7 + i) +
+            n +
+            "</span><span>" +
+            s.made[i] +
+            "　/　" +
+            s.sold[i] +
+            "　/　" +
+            value[i] +
+            "</span></div>",
+        )
+        .join("");
+  } else if (name === "手册") {
+    article.innerHTML =
+      "<b>01　从矿床到发货站</b><p>点击采矿机，再点带标签的铁矿或铜矿。默认朝右下，在白色箭头指向的下一格放传送带，再接发货站。相邻机器也能直接交接。树木会自动让位，水域不可建造。</p><b>02　打造更值钱的产品</b><p>铁矿 → 熔炉 → 铁锭 × 2 → 冲压机 → 齿轮<br>铜矿 → 熔炉 → 铜锭 × 2 → 冲压机 → 线圈<br>齿轮 + 线圈 → 组装厂 → 电机</p><p>任意侧可进料，沿箭头出料。分流器依次尝试前、右、左。若机器堵塞，检查出口方向、原料类型及下游库存。拆除全额返款，清空其中货物。</p><b>03　操作</b><p>空手点设备查看或旋转。1–7 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
+  } else {
+    article.innerHTML =
+      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">晴湾工厂 · v0.1<button class="danger" id="reset">重新开始</button></div>';
+    $("#save").onclick = () => {
+      save("manual");
+      dialog.close();
+    };
+    $("#load").onclick = () => {
+      try {
+        const raw = localStorage.getItem(prefix + "manual");
+        if (!raw) {
+          dialog.close();
+          toast("还没有手动存档");
+          return;
+        }
+        const state = read(raw);
+        if (confirm("使用手动存档覆盖当前进度？")) {
+          replace(state);
+          dialog.close();
+          toast("已读取存档");
+        }
+      } catch {
+        dialog.close();
+        toast("存档不可读，当前进度未改变");
+      }
+    };
+    $("#reset").onclick = () => {
+      if (confirm("重置当前岛屿？手动存档将保留。")) {
+        replace(game().s);
+        dialog.close();
+      }
+    };
+  }
+  dialog.showModal();
 }
-let drag=null
-const pointers=new Map()
-canvas.onpointerdown=e=>{
- canvas.setPointerCapture(e.pointerId)
- pointers.set(e.pointerId,e)
- drag={x:e.clientX,y:e.clientY,right:e.button!==0,start:tile(e),moved:false,pinch:pointers.size>1}
+$$("[data-page]").forEach((b) => (b.onclick = () => page(b.dataset.page)));
+$("#close").onclick = () => dialog.close();
+dialog.onclick = (e) => {
+  const b = dialog.getBoundingClientRect();
+  if (
+    e.clientX < b.left ||
+    e.clientX > b.right ||
+    e.clientY < b.top ||
+    e.clientY > b.bottom
+  )
+    dialog.close();
+};
+function setSpeed(n) {
+  speed = n;
+  if (n) lastSpeed = n;
+  $$("[data-speed]").forEach((b) =>
+    b.classList.toggle("active", +b.dataset.speed === speed),
+  );
 }
-canvas.onpointermove=e=>{
- if(!drag){hover=tile(e);return}
- if(!pointers.has(e.pointerId))return
- const prev=pointers.get(e.pointerId)
- pointers.set(e.pointerId,e)
- if(pointers.size>1){
- const other=[...pointers.values()].find(a=>a!==e)
- const dist=a=>Math.hypot(other.clientX-a.clientX,other.clientY-a.clientY)
- if(dist(e)>2)camera(()=>view.zoom(dist(prev)/dist(e)))
- return
- }
- if(drag.pinch)return
- let dx=e.clientX-drag.x,dy=e.clientY-drag.y
- if(!drag.moved&&Math.hypot(dx,dy)<6)return
- drag.moved=true
- if(drag.right)camera(()=>view.spin(-dx*.008,dy*.007))
- else if(tool===1){
- const end=tile(e)
- let [x,z]=drag.start
- while(x!==end[0]||z!==end[1]){
- const a=end[0]-x,b=end[1]-z
- dir=Math.abs(a)>Math.abs(b)?a>0?0:2:b>0?1:3
- if(s.map[key(x,z)]?.k===1&&drag.last===key(x,z))s.map[key(x,z)].d=dir
- else if(!s.map[key(x,z)])place([x,z])
- x+=dirs[dir][0];z+=dirs[dir][1]
- if(!s.map[key(x,z)]){place([x,z]);drag.last=key(x,z)}
- }
- drag.start=end;hover=end
- refresh()
- }else camera(()=>view.move(dx,dy))
- drag.x=e.clientX;drag.y=e.clientY
+$$("[data-speed]").forEach(
+  (b) => (b.onclick = () => setSpeed(+b.dataset.speed)),
+);
+function camera(fn) {
+  fn();
+  labels();
+  hover = null;
+  $$(".profit").forEach((el) => el.remove());
 }
-canvas.onpointerup=e=>{
- pointers.delete(e.pointerId)
- if(!drag||pointers.size)return
- if(!drag.moved&&!drag.pinch){
- if(drag.right)choose(-1)
- else place(tile(e))
- }else if(tool===1)choose(1)
- drag=null;hover=null
+$("#home").onclick = () => camera(view.home);
+$("#rotate").onclick = () => camera(() => view.spin(Math.PI / 4));
+$("#plus").onclick = () => camera(() => view.zoom(0.8));
+$("#minus").onclick = () => camera(() => view.zoom(1.25));
+window.addEventListener("resize", () => {
+  if (!selected) choose(tool);
+  if (innerWidth < 680) $("#mission").classList.add("folded");
+  labels();
+});
+window.addEventListener("keydown", (e) => {
+  if (dialog.open || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") {
+    e.preventDefault();
+    setSpeed(speed ? 0 : lastSpeed);
+  }
+  if (k === "escape") choose(-1);
+  if (k === "r") {
+    if (selected) $("#redirect")?.click();
+    else $("#turn")?.click();
+  }
+  if (k === "q" || k === "e") camera(() => view.spin(k === "q" ? -0.32 : 0.32));
+  if (k === "h") camera(view.home);
+  if (k === "x") choose(7);
+  if (/^[1-7]$/.test(k)) choose(+k - 1);
+});
+function tile(e) {
+  if (tool === 0) {
+    for (const { el, x, z } of marks) {
+      if (el.hidden) continue;
+      const rect = el.getBoundingClientRect();
+      if (
+        e.clientX >= rect.left &&
+        e.clientX <= rect.right &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom
+      )
+        return [x, z];
+    }
+  }
+  return view.pick(e.clientX, e.clientY, tool === -1 || tool === 7);
 }
-canvas.onpointercancel=()=>{drag=null;pointers.clear();hover=null}
-canvas.onpointerleave=()=>hover=null
-canvas.oncontextmenu=e=>e.preventDefault()
-canvas.onwheel=e=>{e.preventDefault();camera(()=>view.zoom(Math.exp(e.deltaY*.001),e.clientX,e.clientY))}
-let last=performance.now()
-function frame(now){
- const dt=Math.min(.5,(now-last)/1000)
- last=now
- if(!dialog.open&&!document.hidden){
- clock+=speed*dt
- elapsed+=speed*dt*10
- if(elapsed>=1){
- while(elapsed>=1){
- const count=total()
- g.tick()
- for(let i=count;i<total();i++)history.push(s.t)
- while(history.length&&history[0]<=s.t-600)history.shift()
- elapsed--
- }
- hud()
- }
- }
- view.draw(s,clock,tool,dir,hover,selected,elapsed)
- requestAnimationFrame(frame)
+function place(at) {
+  if (tool === -1) {
+    selected = s.map[key(...at)] ? at : null;
+    labels();
+    if (!selected && land(...at) >= 0)
+      toast(goods[land(...at)] + "矿床 · 选择采矿机开采");
+    inspect();
+  } else {
+    const err = g.build(...at, tool, dir);
+    if (err) toast(err);
+    else refresh();
+  }
 }
-dock();choose(-1);refresh()
-setInterval(()=>save('auto'),15000)
-window.addEventListener('pagehide',()=>save('auto'))
-document.addEventListener('visibilitychange',()=>{last=performance.now();if(document.hidden)save('auto')})
-requestAnimationFrame(frame)
+let drag = null;
+const pointers = new Map();
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, e);
+  drag = {
+    x: e.clientX,
+    y: e.clientY,
+    right: e.button !== 0,
+    start: tile(e),
+    moved: false,
+    pinch: pointers.size > 1,
+  };
+};
+canvas.onpointermove = (e) => {
+  if (!drag) {
+    hover = tile(e);
+    return;
+  }
+  if (!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, e);
+  if (pointers.size > 1) {
+    const other = [...pointers.values()].find((a) => a !== e);
+    const dist = (a) =>
+      Math.hypot(other.clientX - a.clientX, other.clientY - a.clientY);
+    if (dist(e) > 2) camera(() => view.zoom(dist(prev) / dist(e)));
+    return;
+  }
+  if (drag.pinch) return;
+  let dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+  drag.moved = true;
+  if (drag.right) camera(() => view.spin(-dx * 0.008, dy * 0.007));
+  else if (tool === 1) {
+    const end = tile(e);
+    if (key(...drag.start) === key(...end)) return;
+    let [x, z] = drag.start;
+    while (x !== end[0] || z !== end[1]) {
+      const a = end[0] - x,
+        b = end[1] - z;
+      dir = Math.abs(a) > Math.abs(b) ? (a > 0 ? 0 : 2) : b > 0 ? 1 : 3;
+      if (s.map[key(x, z)]?.k === 1 && drag.last === key(x, z))
+        s.map[key(x, z)].d = dir;
+      else if (!s.map[key(x, z)]) place([x, z]);
+      x += dirs[dir][0];
+      z += dirs[dir][1];
+      if (!s.map[key(x, z)]) {
+        place([x, z]);
+        drag.last = key(x, z);
+      }
+    }
+    drag.start = end;
+    hover = end;
+    refresh();
+  } else camera(() => view.move(dx, dy));
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+};
+canvas.onpointerup = (e) => {
+  pointers.delete(e.pointerId);
+  if (!drag || pointers.size) return;
+  if (!drag.moved && !drag.pinch) {
+    if (drag.right) choose(-1);
+    else place(tile(e));
+  } else if (tool === 1) choose(1);
+  drag = null;
+  hover = null;
+};
+canvas.onpointercancel = () => {
+  drag = null;
+  pointers.clear();
+  hover = null;
+};
+canvas.onpointerleave = () => (hover = null);
+canvas.oncontextmenu = (e) => e.preventDefault();
+canvas.onwheel = (e) => {
+  e.preventDefault();
+  camera(() => view.zoom(Math.exp(e.deltaY * 0.001), e.clientX, e.clientY));
+};
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(2, (now - last) / 1000);
+  last = now;
+  if (!dialog.open && !document.hidden && speed) {
+    clock += speed * dt;
+    elapsed += speed * dt * 10;
+    if (elapsed >= 1) {
+      while (elapsed >= 1) {
+        const count = total();
+        g.tick((m, amount) => {
+          if ($("#markers").getElementsByClassName("profit").length >= 8)
+            return;
+          const tag = document.createElement("span");
+          tag.className = "profit";
+          tag.textContent = "+" + amount;
+          const [x, y] = view.screen(m.x, m.z, 1.28);
+          tag.style.left = x + "px";
+          tag.style.top = y + "px";
+          $("#markers").append(tag);
+          setTimeout(() => tag.remove(), 1150);
+        });
+        for (let i = count; i < total(); i++) history.push(s.t);
+        while (history.length && history[0] <= s.t - 600) history.shift();
+        elapsed--;
+      }
+      hud();
+    }
+  }
+  view.draw(s, clock, tool, dir, hover, selected, elapsed);
+  requestAnimationFrame(frame);
+}
+dock();
+choose(-1);
+refresh();
+setInterval(() => save("auto"), 15000);
+window.addEventListener("pagehide", () => save("auto"));
+document.addEventListener("visibilitychange", () => {
+  last = performance.now();
+  if (document.hidden) save("auto");
+});
+requestAnimationFrame(frame);
