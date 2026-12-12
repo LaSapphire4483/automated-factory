@@ -93,7 +93,9 @@ let g = game(fresh(randomSeed())),
   hover = null,
   selected = null,
   toastId;
-let history = [],
+// One counter per simulation tick, independent of factory throughput.
+const shipments = new Uint32Array(600);
+let rate = 0,
   elapsed = 0,
   clock = 0,
   protectedSave = false;
@@ -153,13 +155,16 @@ function direction(d) {
   return Math.atan2(b[1] - a[1], b[0] - a[0]);
 }
 function labels() {
-  for (const [id, node] of flow)
-    if (!s.map[id] || s.map[id].k === 1 || s.map[id].k === 3) {
-      node.remove();
-      flow.delete(id);
-    }
-  for (const [id, m] of Object.entries(s.map)) {
-    if (m.k === 3 || m.k === 1) continue;
+  const active = new Set();
+  const angles = dirs.map((_, i) => direction(i));
+  function arrow(id) {
+    const m = s.map[id];
+    if (!m || m.k === 3 || m.k === 1) return;
+    const [dx, dz] = dirs[m.d];
+    const [x, y] = view.screen(m.x + 0.48 * dx, m.z + 0.48 * dz, 0.78);
+    if (x < -12 || x > innerWidth + 12 || y < -12 || y > innerHeight + 12)
+      return;
+    active.add(id);
     if (!flow.has(id)) {
       const node = document.createElement("span");
       node.className = "flow";
@@ -167,15 +172,19 @@ function labels() {
       $("#markers").append(node);
       flow.set(id, node);
     }
-    const node = flow.get(id),
-      [dx, dz] = dirs[m.d];
-    const [x, y] = view.screen(m.x + 0.48 * dx, m.z + 0.48 * dz, 0.78);
+    const node = flow.get(id);
     node.style.left = x + "px";
     node.style.top = y + "px";
     node.style.transform =
-      "translate(-50%,-50%) rotate(" + direction(m.d) + "rad)";
-    node.hidden = tool < 0 && (!selected || id !== key(...selected));
+      "translate(-50%,-50%) rotate(" + angles[m.d] + "rad)";
   }
+  if (tool >= 0) for (const id in s.map) arrow(id);
+  else if (selected) arrow(key(...selected));
+  for (const [id, node] of flow)
+    if (!active.has(id)) {
+      node.remove();
+      flow.delete(id);
+    }
   if ($("#bearing"))
     $("#bearing").style.transform = "rotate(" + direction(dir) + "rad)";
 
@@ -284,7 +293,8 @@ function replace(state) {
   view.home();
   delete $("#inspect").dataset.id;
   $$(".profit").forEach((el) => el.remove());
-  history = [];
+  shipments.fill(0);
+  rate = 0;
   elapsed = 0;
   protectedSave = false;
   dock();
@@ -385,6 +395,8 @@ function hud() {
     ["#points", s.xp, "研究点"],
   ]) {
     const el = $(id);
+    if (el.dataset.amount === String(n)) continue;
+    el.dataset.amount = n;
     const exact = n.toLocaleString("en-US");
     el.title = title + " " + exact;
     const short =
@@ -393,12 +405,15 @@ function hud() {
         : Math.floor(n / 1000) / 10 + "万";
     el.textContent = n >= 100000 ? short : id === "#money" ? exact : n;
   }
-  $("#rate").textContent = history.length;
+  if ($("#rate").textContent !== String(rate)) $("#rate").textContent = rate;
   $('[data-page="科技"]').classList.toggle(
     "ready",
     s.xp >= costs[s.level] && !requirement(s),
   );
-  const has = (k) => Object.values(s.map).some((m) => m.k === k);
+  function has(k) {
+    for (const id in s.map) if (s.map[id].k === k) return true;
+    return false;
+  }
   const ingot = smeltCount(s.sold),
     part = partCount(s.sold);
   let title, steps;
@@ -659,7 +674,7 @@ function page(name, research = false) {
       " 台　累计出货 " +
       total() +
       " 件　近一分钟 " +
-      history.length +
+      rate +
       ' 件</p><div class="row">物品<span>生产 / 售出 / 单价</span></div>' +
       goods
         .map(
@@ -845,7 +860,7 @@ function tile(e) {
   }
   return view.pick(e.clientX, e.clientY, tool === -1 || tool === names.length);
 }
-function place(at) {
+function place(at, defer = false) {
   if (dispatch) {
     const id = key(...at),
       m = s.map[id];
@@ -874,7 +889,7 @@ function place(at) {
   } else {
     const err = g.build(...at, tool, dir);
     if (err) toast(err);
-    else refresh();
+    else if (!defer) refresh();
   }
 }
 let drag = null;
@@ -922,11 +937,11 @@ canvas.onpointermove = (e) => {
       dir = Math.abs(a) > Math.abs(b) ? (a > 0 ? 0 : 2) : b > 0 ? 1 : 3;
       if (s.map[key(x, z)]?.k === 1 && drag.last === key(x, z))
         s.map[key(x, z)].d = dir;
-      else if (!s.map[key(x, z)]) place([x, z]);
+      else if (!s.map[key(x, z)]) place([x, z], true);
       x += dirs[dir][0];
       z += dirs[dir][1];
       if (!s.map[key(x, z)]) {
-        place([x, z]);
+        place([x, z], true);
         drag.last = key(x, z);
       }
     }
@@ -958,6 +973,7 @@ canvas.onwheel = (e) => {
   e.preventDefault();
   camera(() => view.zoom(Math.exp(e.deltaY * 0.001), e.clientX, e.clientY));
 };
+const profits = $("#markers").getElementsByClassName("profit");
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(2, (now - last) / 1000);
@@ -970,12 +986,13 @@ function frame(now) {
         const count = total();
         const previousFleet = s.fleet.length;
         g.tick((m, amount) => {
-          if ($("#markers").getElementsByClassName("profit").length >= 8)
-            return;
+          if (profits.length >= 8) return;
+          const [x, y] = view.screen(m.x, m.z, 1.28);
+          if (x < 0 || x > innerWidth || y < 0 || y > innerHeight) return;
           const tag = document.createElement("span");
           tag.className = "profit";
           tag.textContent = "+" + amount;
-          const [x, y] = view.screen(m.x, m.z, 1.28);
+
           tag.style.left = x + "px";
           tag.style.top = y + "px";
           $("#markers").append(tag);
@@ -983,8 +1000,10 @@ function frame(now) {
         });
         if (s.fleet.length > previousFleet)
           toast("新运力已入队 · 点击运输派单");
-        for (let i = count; i < total(); i++) history.push(s.t);
-        while (history.length && history[0] <= s.t - 600) history.shift();
+        const slot = s.t % shipments.length,
+          sold = total() - count;
+        rate += sold - shipments[slot];
+        shipments[slot] = sold;
         elapsed--;
       }
       hud();

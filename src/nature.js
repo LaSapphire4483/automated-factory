@@ -3,7 +3,7 @@ import { grain } from "./landscape.js";
 
 // One shared botanical mesh per species. Branch sprays and leaf clusters
 // carry their own light gradient; instancing adds each tree's seasonal tint.
-export function crown(pine, shrub = false) {
+export function crown(pine, shrub = false, distant = false) {
   let seed = pine ? 315 : 812;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pos = [],
@@ -38,14 +38,15 @@ export function crown(pine, shrub = false) {
     side(-1);
   }
   if (pine) {
-    for (let layer = 0; layer < 12; layer++) {
+    for (let layer = 0; layer < 12; layer += distant ? 2 : 1) {
       const level = layer / 12;
       for (let i = 0; i < 11; i++) {
         const angle = i * 2.4 + layer * 1.3;
         const r = (0.3 + rand() * 0.19) * (1 - 0.85 * level),
           y = 0.22 + level * 0.78 + rand() * 0.05;
         const f = (0.49 + level * 0.63) * (0.63 + rand() * 0.67);
-        spray(0, y, 0, angle, r, r * 0.45, -r * 0.24, f);
+        spray(0, y, 0, angle, r, r * (distant ? 0.67 : 0.45), -r * 0.24, f);
+        if (distant) continue;
         for (const side of [-1, 1])
           for (const j of [0.38, 0.64]) {
             spray(
@@ -62,14 +63,14 @@ export function crown(pine, shrub = false) {
       }
     }
   } else {
-    for (let j = 0; j < 17; j++) {
+    for (let j = 0; j < 17; j += distant && shrub ? 3 : 1) {
       const a = j * 2.4,
         rad = (0.27 + rand() * 0.15) * Math.sqrt(j / 17);
       const cx = Math.cos(a) * rad,
         cz = Math.sin(a) * rad,
         cy = 0.87 - j * 0.022 + rand() * 0.105;
       const bulb = 0.145 + rand() * 0.12;
-      for (let i = 0; i < (shrub ? 12 : 55); i++) {
+      for (let i = 0; i < (distant ? 6 : shrub ? 12 : 55); i++) {
         const angle = i * 2.4,
           v = rand() * 2 - 1;
         const radius = bulb * Math.sqrt(1 - v * v) * (0.42 + rand() * 0.57);
@@ -79,8 +80,8 @@ export function crown(pine, shrub = false) {
           cy + v * bulb * 0.54,
           cz + Math.sin(angle) * radius,
           angle,
-          (shrub ? 0.11 : 0.067) + rand() * 0.09,
-          (shrub ? 0.078 : 0.043) + rand() * 0.039,
+          (distant ? 0.155 : shrub ? 0.11 : 0.067) + rand() * 0.09,
+          (distant ? 0.125 : shrub ? 0.078 : 0.043) + rand() * 0.039,
           rand() * 0.14 - 0.075,
           f,
         );
@@ -95,13 +96,15 @@ export function crown(pine, shrub = false) {
   ])
     g.setAttribute(name, new T.Float32BufferAttribute(values, 3));
   g.userData.surface = "leaves";
+  g.userData.pine = pine;
+  g.userData.shrub = shrub;
   return g;
 }
 
-export function outcrop(crystal) {
+export function outcrop(crystal, distant = false) {
   const geom = crystal
-    ? new T.CylinderGeometry(0.195, 0.39, 1, 6, 2)
-    : new T.IcosahedronGeometry(0.53, 1);
+    ? new T.CylinderGeometry(0.195, 0.39, 1, 6, distant ? 1 : 2)
+    : new T.IcosahedronGeometry(0.53, distant ? 0 : 1);
   const p = geom.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
@@ -164,4 +167,27 @@ export function naturalFinish(type) {
       );
   };
   return mat;
+}
+
+// Share one lighter mesh per species across islands. Keep the original
+// instance matrices, hidden tiles and seasonal colours intact.
+const distantMeshes = new WeakMap();
+export function natureDetail(root) {
+  const sets = [];
+  root.traverse((o) => {
+    const geometry = o.geometry;
+    if (!geometry?.userData.surface) return;
+    const { surface, pine, shrub } = geometry.userData;
+    if (!distantMeshes.has(geometry))
+      distantMeshes.set(
+        geometry,
+        surface === "leaves"
+          ? crown(pine, shrub, true)
+          : outcrop(surface === "quartz", true),
+      );
+    sets.push([o, geometry, distantMeshes.get(geometry)]);
+  });
+  return (distant) => {
+    for (const [mesh, near, far] of sets) mesh.geometry = distant ? far : near;
+  };
 }

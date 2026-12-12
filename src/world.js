@@ -19,7 +19,7 @@ function lights(scene) {
     near: 1,
     far: 100,
   });
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1536, 1536);
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.025;
   sun.shadow.radius = 2.1;
@@ -33,7 +33,7 @@ function lights(scene) {
 export function world(canvas, regionMap) {
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: false,
     alpha: true,
   });
   const scene = new T.Scene(),
@@ -80,7 +80,10 @@ export function world(canvas, regionMap) {
   const sunlight = lights(scene);
   sunlight.shadow.camera.layers.enable(2);
   let terrainRoot = group(scene);
-  let { grid, show, animate, dispose } = island(terrainRoot, regionMap.island);
+  let { grid, show, animate, dispose, setDistant } = island(
+    terrainRoot,
+    regionMap.island,
+  );
   let platforms = piers(scene, regionMap);
   function switchIsland(next) {
     const same =
@@ -104,7 +107,10 @@ export function world(canvas, regionMap) {
     });
     terrainRoot = group(scene);
 
-    ({ grid, show, animate, dispose } = island(terrainRoot, next.island));
+    ({ grid, show, animate, dispose, setDistant } = island(
+      terrainRoot,
+      next.island,
+    ));
     home();
   }
   const cursor = group(scene);
@@ -139,6 +145,18 @@ export function world(canvas, regionMap) {
     width,
     height,
     project = true;
+  let navigating = false,
+    settle;
+  function navigate() {
+    navigating = true;
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      navigating = false;
+      project = true;
+      renderer.shadowMap.needsUpdate = true;
+      cache.invalidate();
+    }, 150);
+  }
   function update() {
     project = true;
     cache.invalidate();
@@ -225,14 +243,23 @@ export function world(canvas, regionMap) {
     height = innerHeight;
     const scale = [
       1,
-      software ? 1 : Math.min(1.8, Math.max(1.25, devicePixelRatio)),
+      software ? 1 : Math.min(1.5, Math.max(1.15, devicePixelRatio)),
       2,
     ][quality];
-    const limit = [1.5, 3.3, 5.4][quality] * 1e6;
-    renderer.setPixelRatio(
+    const limit = [1.1, 2.2, 4][quality] * 1e6;
+    renderer.setDrawingBufferSize(
+      width,
+      height,
       Math.min(scale, Math.sqrt(limit / (width * height))),
     );
-    renderer.setSize(width, height, false);
+    const shadowSize = [1024, 1536, 2048][quality];
+    const shadow = sunlight.shadow;
+    if (shadow.mapSize.x !== shadowSize) {
+      shadow.map?.dispose();
+      shadow.map = null;
+      shadow.mapSize.set(shadowSize, shadowSize);
+      renderer.shadowMap.needsUpdate = true;
+    }
     if (!span) home();
     else update();
   }
@@ -283,6 +310,7 @@ export function world(canvas, regionMap) {
     return [((v.x + 1) * width) / 2, ((1 - v.y) * height) / 2];
   }
   function move(dx, dy) {
+    navigate();
     center
       .add(hit(0, 0).sub(hit(dx, dy)))
       .clamp(
@@ -292,6 +320,7 @@ export function world(canvas, regionMap) {
     update();
   }
   function zoom(n, x = width / 2, y = height / 2) {
+    navigate();
     const old = hit(x, y);
     span = T.MathUtils.clamp(
       span * n,
@@ -314,6 +343,7 @@ export function world(canvas, regionMap) {
     update();
   }
   function spin(x, y = 0) {
+    navigate();
     angle += x;
     pitch = T.MathUtils.clamp(pitch + y, 0.39, 1.46);
     update();
@@ -377,7 +407,9 @@ export function world(canvas, regionMap) {
     previousCell = cell;
     redraw = false;
     if (project) {
-      factory.project(cam, map, height / span);
+      const pixels = height / span;
+      setDistant(navigating || pixels < 25 || quality === 0);
+      factory.project(cam, map, navigating ? Math.min(pixels, 20) : pixels);
       project = false;
     }
     const building = tool >= 0;
@@ -410,7 +442,7 @@ export function world(canvas, regionMap) {
     animate(time);
     factory.animate(s, time, frac);
     drawFlights(s, time, frac);
-    cache.draw(quality);
+    cache.draw(quality, navigating);
   }
   return {
     thumbnails,

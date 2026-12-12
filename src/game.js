@@ -16,7 +16,7 @@ import {
   factoryRegion,
   sides,
 } from "./development.js";
-import { dirs, key, land } from "./terrain.js";
+import { dirs, key, land, bounds } from "./terrain.js";
 export { bounds, deposits } from "./terrain.js";
 const names = [
   "采矿机",
@@ -132,13 +132,27 @@ export function requirement(s) {
 function game(initial = fresh()) {
   const s = initial;
   let region = factoryRegion(s.seed, s.layout, s.development);
+  // The saved map remains the source of truth. A padded grid removes
+  // coordinate-string allocations at every blocked belt and splitter.
+  let machines, stride, cells;
+  const ready = [];
+  const index = (x, z) => (z + bounds + 1) * stride + x + region.west + 1;
+  function rebuild() {
+    stride = region.west + region.east + 3;
+    cells = new Array(stride * (2 * bounds + 3));
+    machines = Object.values(s.map);
+    for (const m of machines) cells[index(m.x, m.z)] = m;
+  }
+  rebuild();
   const land = (x, z) => region.land(x, z);
   const canReceive = (m, i) => accepts(m, i, capacity(s));
   function purchase(id) {
     const err = invest(s, id);
     if (err) return err;
-    if (sides.includes(id))
+    if (sides.includes(id)) {
       region = factoryRegion(s.seed, s.layout, s.development);
+      rebuild();
+    }
   }
   function build(x, z, k, d) {
     let id = key(x, z),
@@ -158,6 +172,8 @@ function game(initial = fresh()) {
       if (!s.map[id]) return "这里没有设备";
       s.cash += price[s.map[id].k];
       for (const u of s.fleet) if (u.from === id || u.to === id) recall(u);
+      cells[index(x, z)] = undefined;
+      machines = null;
       delete s.map[id];
       return;
     }
@@ -167,7 +183,8 @@ function game(initial = fresh()) {
     if (unlock[k] > s.level) return "请先研究科技";
     if (s.cash < price[k]) return "资金不足，可拆除设备回收全款";
     s.cash -= price[k];
-    s.map[id] = {
+    machines = null;
+    cells[index(x, z)] = s.map[id] = {
       x,
       z,
       k,
@@ -248,7 +265,7 @@ function game(initial = fresh()) {
     }
     const before = s.cash;
     s.t++;
-    let all = Object.values(s.map),
+    let all = (machines ??= Object.values(s.map)),
       speed = s.level === 3 ? 1.5 : 1,
       transport = transportFactor(s);
     for (let m of all) {
@@ -278,7 +295,7 @@ function game(initial = fresh()) {
     }
     // Only items ready at the start of dispatch can cross a tile this tick.
     advance(s, canReceive, receive, release, transport);
-    let ready = all.filter((m) => m.out !== null && m.p >= 1);
+    for (const m of all) if (m.out !== null && m.p >= 1) ready.push(m);
     for (let a = 0; a < ready.length; a++) {
       let m = ready[(a + s.t) % ready.length],
         i = m.out;
@@ -286,7 +303,7 @@ function game(initial = fresh()) {
         let side = (m.turn + j) % 3,
           d = (m.d + [0, 1, 3][side]) % 4;
         let [dx, dz] = dirs[d],
-          b = s.map[key(m.x + dx, m.z + dz)];
+          b = cells[index(m.x + dx, m.z + dz)];
         if (!b || !canReceive(b, i)) continue;
         receive(b, i, d);
         // Keep fractional progress across consecutive belts so even small
@@ -298,6 +315,7 @@ function game(initial = fresh()) {
       }
     }
     for (const m of ready) if (m.p > 1) m.p = 1;
+    ready.length = 0;
     if (s.cash > before) reinvest(s);
   }
   return {
@@ -403,31 +421,34 @@ function read(raw) {
   validateFleet(v);
   return v;
 }
+const recipesByKind = names.map((_, kind) =>
+  recipes.filter((r) => r[0] === kind),
+);
 function recipe(m) {
-  return recipes.find(
-    ([k, need, product]) =>
-      k === m.k &&
-      ((m.product ?? m.target) === undefined ||
-        (m.product ?? m.target) === product) &&
-      need.every(
-        (i) =>
-          m.bag.filter((j) => i === j).length >=
-          need.filter((j) => i === j).length,
-      ),
-  );
+  if (!m.bag.length) return;
+  const target = m.product ?? m.target;
+  for (const r of recipesByKind[m.k]) {
+    if (target !== undefined && target !== r[2]) continue;
+    const [a, b] = r[1],
+      first = m.bag.indexOf(a);
+    if (
+      first >= 0 &&
+      (b === undefined || m.bag.includes(b, a === b ? first + 1 : 0))
+    )
+      return r;
+  }
 }
 function accepts(m, i, limit = 3) {
   if (m.k === 3) return true;
   if (m.k === 1 || m.k === 6) return m.out === null;
-  if (m.bag.filter((j) => i === j).length >= limit) return false;
+  let count = 0;
+  for (const item of m.bag) if (i === item && ++count >= limit) return false;
   return compatible(m, i);
 }
 function compatible(m, i) {
   if ([1, 3, 6].includes(m.k)) return true;
-  return recipes.some(
-    ([k, need, out]) =>
-      k === m.k &&
-      (m.target === undefined || m.target === out) &&
-      need.includes(i),
+  return recipesByKind[m.k].some(
+    ([, need, out]) =>
+      (m.target === undefined || m.target === out) && need.includes(i),
   );
 }

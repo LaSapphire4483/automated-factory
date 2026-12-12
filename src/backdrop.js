@@ -5,7 +5,7 @@ import * as T from "three";
 export function backdrop(renderer, scene, camera) {
   const target = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1),
-    samples: 4,
+    samples: 0,
     colorSpace: T.SRGBColorSpace,
   });
   const shaded = new T.WebGLRenderTarget(1, 1, {
@@ -49,12 +49,13 @@ export function backdrop(renderer, scene, camera) {
         surface: { value: target.texture },
         depthMap: { value: target.depthTexture },
         extent: { value: new T.Vector2() },
+        pixel: { value: new T.Vector2() },
         range: { value: camera.far - camera.near },
       },
       vertexShader: quad.material.vertexShader,
       fragmentShader: `varying vec2 tex;
     uniform sampler2D surface, depthMap;
-    uniform vec2 extent;
+    uniform vec2 extent,pixel;
     uniform float range;
     float horizon(vec2 uv,float z,float radius){
       float h=(z-texture2D(depthMap,uv).r)*range;
@@ -63,6 +64,18 @@ export function backdrop(renderer, scene, camera) {
     void main(){
       float z=texture2D(depthMap,tex).r;
       vec4 base=texture2D(surface,tex);
+      // Smooth strong diagonal edges while the cached colours are already
+      // being sampled. High quality uses hardware multisampling instead.
+      if(pixel.x>0.){
+        vec3 n=texture2D(surface,tex+vec2(0.,pixel.y)).rgb;
+        vec3 s=texture2D(surface,tex-vec2(0.,pixel.y)).rgb;
+        vec3 w=texture2D(surface,tex-vec2(pixel.x,0.)).rgb;
+        vec3 e=texture2D(surface,tex+vec2(pixel.x,0.)).rgb;
+        vec3 lum=vec3(.299,.587,.114);
+        vec2 edge=abs(vec2(dot(n-s,lum),dot(w-e,lum)));
+        float blend=smoothstep(.04,.22,min(edge.x,edge.y));
+        base.rgb=mix(base.rgb,(n+s+w+e)*.25,.43*blend);
+      }
       float shade=0.;
       if (z<1.){
         vec2 axis=vec2(1.,0.);
@@ -90,16 +103,35 @@ export function backdrop(renderer, scene, camera) {
     invalidate() {
       dirty = true;
     },
-    draw(quality) {
+    draw(quality, navigating) {
+      // Skip building a screen-sized cache for intermediate camera poses.
+      if (navigating) {
+        renderer.clear();
+        camera.layers.set(0);
+        camera.layers.enable(1);
+        renderer.render(scene, camera);
+        camera.layers.enableAll();
+        return;
+      }
       if (dirty) {
         renderer.getDrawingBufferSize(size);
+        const samples = quality === 2 ? 4 : 0;
+        if (target.samples !== samples) {
+          target.dispose();
+          target.samples = samples;
+        }
         target.setSize(size.x, size.y);
         renderer.setRenderTarget(target);
         renderer.clear();
         camera.layers.set(0);
         renderer.render(scene, camera);
         const ao = quality > 0;
+        if (!ao) shaded.setSize(1, 1);
         if (ao) {
+          occlusion.material.uniforms.pixel.value.set(
+            samples ? 0 : 1 / size.x,
+            1 / size.y,
+          );
           shaded.setSize(size.x, size.y);
           occlusion.material.uniforms.extent.value.set(
             camera.right - camera.left,

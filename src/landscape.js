@@ -81,6 +81,31 @@ export function landscape(scene, land, cover) {
     field[4 * i + 3] = 255;
   }
   mesh.computeVertexNormals();
+  // Keep every coastal triangle. Flat inland squares and empty deep sea
+  // don't need 50 triangles each. The grass shader samples world positions.
+  const indices = [];
+  for (let y = 0; y < rows - 1; y += samples)
+    for (let x = 0; x < cols - 1; x += samples) {
+      const start = y * cols + x;
+      let flat = true,
+        deep = true;
+      for (let v = 0; v <= samples; v++)
+        for (let u = 0; u <= samples; u++) {
+          const at = start + v * cols + u;
+          if (mesh.attributes.normal.getY(at) !== 1 || position.getY(at) !== 0)
+            flat = false;
+          if (position.getY(at) > -0.65) deep = false;
+        }
+      if (deep) continue;
+      const step = flat ? samples : 1;
+      for (let j = 0; j < samples; j += step)
+        for (let i = 0; i < samples; i += step) {
+          const a = start + j * cols + i,
+            b = a + step * cols;
+          indices.push(a, b, a + step, b, b + step, a + step);
+        }
+    }
+  mesh.setIndex(indices);
   const mask = new T.DataTexture(field, cols, rows);
   mask.minFilter = mask.magFilter = T.LinearFilter;
   mask.needsUpdate = true;

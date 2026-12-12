@@ -1,3 +1,4 @@
+import { natureDetail } from "./nature.js";
 import { alloy, steel, rubber, glass } from "./finish.js";
 import { landscape } from "./landscape.js";
 import { key, dirs, bounds, plain } from "./terrain.js";
@@ -331,6 +332,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
   const show = batch(ground);
   return {
     show,
+    setDistant: natureDetail(ground),
     grid,
     centers,
     dispose: coast.dispose,
