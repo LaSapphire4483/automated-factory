@@ -1,5 +1,13 @@
 import * as T from "three";
-import { key, dirs, bounds } from "./game";
+import { key, dirs, bounds, plain } from "./terrain";
+const stones = {
+  0: [0x697e9b, 0xb1cee0, 0x8aaaca, 0x526b83],
+  1: [0xfd9147, 0xdd6533, 0xffb666, 0xef7839],
+  7: [0x46e6ea, 0x8cffff, 0x48bcf4, 0xe0ffff],
+  20: [0xc53a48, 0xe6574d, 0xff8972, 0xa22f39],
+  21: [0x9764df, 0xc787fe, 0xf3d7ff, 0x8156ce],
+  22: [0xf5fafc, 0xb4ccda, 0xe4eff1, 0xcfcbd9],
+};
 import { part, group, navy, snow, orange, teal, batch } from "./models";
 export function island(scene, { land, deposits, seed: mapSeed }) {
   let seed = mapSeed || 991;
@@ -17,6 +25,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
     for (let z = -bounds; z <= bounds; z++) {
       const r = land(x, z);
       if (r === -2) continue;
+      const clear = plain(x, z);
       const edge = dirs.some(([a, b]) => land(x + a, z + b) === -2);
       if (edge) {
         part(ground, 0x80e4de, x, -0.54, z, 2.05, 0.04, 2.05, "soft");
@@ -34,40 +43,24 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
             "rock",
           );
       }
-      part(ground, 0xcc9763, x, -0.24, z, 1, 0.29, 1);
+      if (edge) part(ground, 0xcc9763, x, -0.24, z, 1, 0.29, 1);
       let c = pick([0x9bd761, 0xa1db65, 0xa5dc67, 0x9ed863, 0xa2da62]);
       part(ground, c, x, -0.075, z, 1, 0.15, 1);
       const tile = group(ground, x, 0, z);
       tile.userData.tile = key(x, z);
       if (r >= 0) {
         const main = centers.some(([a, b]) => x === a && z === b);
-        part(
-          tile,
-          r === 7 ? 0x69bfc7 : r ? 0xd59a60 : 0x8d9a91,
-          0,
-          0.009,
-          0,
-          0.96,
-          0.035,
-          0.96,
-          "soft",
-        );
+        part(tile, stones[r][1], 0, 0.009, 0, 0.96, 0.035, 0.96, "soft");
         for (let n = 0; n < 9; n++) {
           const h = (0.2 + rand() * 0.38) * (main ? 1.55 : 0.94);
           const o = part(
             tile,
-            pick(
-              r === 7
-                ? [0x46e6ea, 0x8cffff, 0x48bcf4, 0xe0ffff]
-                : r
-                  ? [0xfd9147, 0xdd6533, 0xffb666, 0xef7839]
-                  : [0x697e9b, 0xb1cee0, 0x8aaaca, 0x526b83],
-            ),
+            pick(stones[r]),
             ((n % 3) - 1) * 0.285,
             h * 0.24,
             (Math.floor(n / 3) - 1) * 0.29,
             0.38,
-            r === 7 ? h * 1.4 : h,
+            r === 7 || r === 21 ? h * 1.4 : h,
             0.39,
             "gem",
           );
@@ -78,7 +71,8 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
         const dist = Math.hypot(x, z);
         if (
           (edge && rand() < 0.62) ||
-          (dist > 5.5 && rand() < (Math.abs(z) >= 8 ? 0.09 : 0.18))
+          (!clear &&
+            rand() < (Math.abs(x) >= 14 || Math.abs(z) > 20 ? 0.31 : 0.06))
         ) {
           const h = 0.85 + rand() * 1.32;
           if (z < -6 && x < 4 && x > -5 && (edge || z > -9)) {
@@ -114,7 +108,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
             }
           }
           part(tile, 0x66b632, 0.29, 0.12, -0.31, 0.52, 0.48, 0.5, "rock");
-        } else if (dist > 5 && rand() < 0.17) {
+        } else if (!clear && dist > 5 && rand() < 0.13) {
           for (let n = 0; n < 3; n++)
             part(
               tile,
@@ -127,7 +121,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
               0.5,
               "rock",
             );
-        } else if (rand() < 0.38) {
+        } else if (rand() < (clear ? 0.13 : 0.38)) {
           let a = rand() - 0.5,
             b = rand() - 0.5,
             flower = rand() < 0.32;
@@ -150,7 +144,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
               );
           }
         }
-        for (let j = 0; j < 3; j++)
+        for (let j = 0; j < (clear ? 1 : 3); j++)
           part(
             tile,
             pick([0xbce775, 0x8ece52]),
@@ -175,11 +169,11 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
         );
     }
   // Tidal shallows and a working light on the east breakwater.
-  let sea = part(scene, 0x54cde5, 0, -0.585, 0, 160, 0.1, 160);
+  let sea = part(scene, 0x54cde5, 0, -0.585, 0, 480, 0.1, 480);
   sea.material = new T.MeshBasicMaterial({ color: 0x50cce4 });
   for (let i = 0; i < 650; i++) {
-    const x = 48 * rand() - 24,
-      z = 48 * rand() - 24;
+    const x = 82 * rand() - 41,
+      z = 82 * rand() - 41;
     if (land(Math.round(x), Math.round(z)) !== -2) continue;
     part(
       ground,
@@ -192,7 +186,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
       0.034 + rand() * 0.05,
     );
   }
-  const light = group(ground, 8, -0.36, -1.7);
+  const light = group(ground, 16, -0.36, -1.7);
   part(light, 0x99a6a0, 0, 0, 0, 2.5, 1.06, 2.35, "rock");
   part(light, snow, 0, 0.5, 0, 1.37, 0.22, 1.37, "round");
   for (let n = 0; n < 4; n++)
@@ -215,11 +209,11 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
   part(light, red, 0, 3.24, 0, 1, 0.49, 1, "cone");
   part(light, navy, 0, 3.54, 0, 0.065, 0.36, 0.065);
   for (let n = 0; n < 9; n++)
-    part(ground, 0xd89354, 6.58 + n * 0.21, -0.15, -0.23, 0.198, 0.14, 0.83);
-  for (let x of [6.8, 8.2])
+    part(ground, 0xd89354, 14.58 + n * 0.21, -0.15, -0.23, 0.198, 0.14, 0.83);
+  for (let x of [14.8, 16.2])
     for (let z of [-0.65, 0.2])
       part(ground, wood, x, -0.26, z, 0.14, 0.77, 0.14, "round");
-  const boat = group(scene, -8.5, -0.43, 5.3);
+  const boat = group(scene, -16.5, -0.43, 5.3);
   boat.rotation.y = -0.41;
   part(boat, red, 0, 0.04, 0, 0.99, 0.4, 2.05, "soft");
   part(boat, snow, 0, 0.22, 0, 1, 0.15, 2, "soft");
@@ -250,7 +244,7 @@ export function island(scene, { land, deposits, seed: mapSeed }) {
       boat.rotation.z = Math.sin(t * 1.7) * 0.06;
       birds.forEach((b, i) => {
         const a = t * 0.12 + i * 1.36;
-        b.position.set(10 * Math.sin(a), 2.7 + i * 0.32, 9 * Math.cos(a));
+        b.position.set(18 * Math.sin(a), 2.7 + i * 0.32, 23 * Math.cos(a));
         b.rotation.y = a;
         b.rotation.z = Math.sin(t * 3 + i) * 0.2;
       });

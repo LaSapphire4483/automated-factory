@@ -1,16 +1,25 @@
-import { bounds, maxSeed, randomSeed, terrain } from "./terrain";
+import {
+  bounds,
+  maxSeed,
+  ores,
+  oreColors,
+  randomSeed,
+  terrain,
+} from "./terrain";
+
+import { goods } from "./game";
 
 export function mapPicker(container, current, onStart) {
   container.innerHTML = `
  <div class="row">当前地图 <span id="currentSeed"></span></div>
  <div id="preview"></div>
- <div class="legend"><span>铁矿</span><span>铜矿</span><span>石英</span><b id="area"></b></div>
+ <div class="legend">${ores.map((i) => `<span style="--dot:${oreColors[i]}">${goods[i]}</span>`).join("")}<b id="area"></b></div>
  <label for="seed">地图种子</label>
  <div class="seedTools">
   <input id="seed" inputmode="numeric" maxlength="9" autocomplete="off">
   <button id="shuffle">随机</button><button id="classic">经典岛</button>
  </div>
- <p>相同种子生成相同的岛屿。开新局会替换自动存档，手动存档保留。</p>
+ <p>新版随机岛中央留有 17 × 39 格平地。开新局会替换自动存档，手动存档保留。</p>
  <button class="primary" id="startIsland">在这座岛开始</button>`;
   const find = (id) => container.querySelector("#" + id);
   const input = find("seed");
@@ -30,7 +39,7 @@ export function mapPicker(container, current, onStart) {
       grass = "",
       n = 0;
     for (let z = -bounds; z <= bounds; z++)
-      for (let x = -12; x <= 12; x++) {
+      for (let x = -18; x <= 18; x++) {
         if (map.land(x, z) === -2) continue;
         n++;
         sand += "M" + (-z - 0.8) + " " + (x - 0.8) + "h1.6v1.6h-1.6Z";
@@ -43,13 +52,13 @@ export function mapPicker(container, current, onStart) {
           -z +
           '" cy="' +
           x +
-          '" r=".86" stroke="#fff" stroke-width=".24" fill="' +
-          { 0: "#516c8b", 1: "#ed7528", 7: "#00abc4" }[type] +
+          '" r="1.52" stroke="#fff" stroke-width=".24" fill="' +
+          oreColors[type] +
           '"/>',
       )
       .join("");
     find("preview").innerHTML =
-      '<svg role="img" aria-label="岛屿与矿床预览" viewBox="-21 -14 42 28"><path fill="#ffe5ac" d="' +
+      '<svg role="img" aria-label="岛屿与矿床预览" viewBox="-31 -21 62 42"><path fill="#ffe5ac" d="' +
       sand +
       '"/><path fill="#9ed963" d="' +
       grass +

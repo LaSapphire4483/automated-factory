@@ -6,15 +6,15 @@ import { island } from "./island";
 function lights(scene) {
   scene.add(new T.HemisphereLight(0xfffcfa, 0xceebff, 1.83));
   const sun = new T.DirectionalLight(0xfff3d7, 2.08);
-  sun.position.set(-8, 15, 7);
+  sun.position.set(-20, 37.5, 17.5);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
-    left: -21,
-    right: 21,
-    top: 21,
-    bottom: -21,
+    left: -36,
+    right: 36,
+    top: 36,
+    bottom: -36,
     near: 1,
-    far: 50,
+    far: 100,
   });
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.00035;
@@ -30,7 +30,7 @@ export function world(canvas, regionMap) {
     alpha: true,
   });
   const scene = new T.Scene(),
-    cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 150);
+    cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 220);
   const center = new T.Vector3();
   const ray = new T.Raycaster(),
     plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
@@ -73,7 +73,8 @@ export function world(canvas, regionMap) {
   let terrainRoot = group(scene);
   let { grid, show, animate } = island(terrainRoot, regionMap);
   function switchIsland(next) {
-    if (next.seed === regionMap.seed) return;
+    if (next.seed === regionMap.seed && next.layout === regionMap.layout)
+      return;
     sync({ map: {} });
     scene.remove(terrainRoot);
     terrainRoot.traverse((o) => {
@@ -129,7 +130,7 @@ export function world(canvas, regionMap) {
         Math.sin(pitch),
         Math.cos(angle) * Math.cos(pitch),
       )
-      .multiplyScalar(43)
+      .multiplyScalar(90)
       .add(center);
     cam.lookAt(center);
     cam.updateProjectionMatrix();
@@ -139,7 +140,17 @@ export function world(canvas, regionMap) {
     angle = 0.51;
     pitch = 0.79;
     span = width < 700 ? 18 : Math.max(13, (21 * height) / width);
-    center.set(0, 0, 0.58);
+    if (regionMap.layout === 4) {
+      span = width < 700 ? 19 : Math.max(16, (26 * height) / width);
+      center.set(width < 700 ? -9 : -7, 0, 0.58);
+    } else center.set(0, 0, 0.58);
+    update();
+  }
+  function focus(x, z) {
+    angle = 0.51;
+    pitch = 0.79;
+    span = width < 700 ? 16 : 13;
+    center.set(x, 0, z + 0.58);
     update();
   }
   function region(zone) {
@@ -148,8 +159,8 @@ export function world(canvas, regionMap) {
       pitch = 1.02;
       span =
         width > height
-          ? Math.max(regionMap.seed ? 34 : 25, (44 * height) / width)
-          : Math.max(46, (28 * height) / width);
+          ? Math.max(52, (65 * height) / width)
+          : Math.max(79, (44 * height) / width);
       center.set(
         Math.sin(angle) * span * 0.06,
         0,
@@ -158,7 +169,10 @@ export function world(canvas, regionMap) {
       update();
     } else {
       home();
-      center.z += zone === "north" ? -11 : 11;
+      if (regionMap.layout === 4) {
+        center.set(0, 0, zone === "north" ? -14 : 14);
+        span = Math.max(20, (38 * height) / width);
+      } else center.z += zone === "north" ? -11 : 11;
       update();
     }
   }
@@ -200,7 +214,7 @@ export function world(canvas, regionMap) {
   }
   function zoom(n, x = width / 2, y = height / 2) {
     const old = hit(x, y);
-    span = T.MathUtils.clamp(span * n, 5, 54);
+    span = T.MathUtils.clamp(span * n, 5, Math.max(82, (44 * height) / width));
     update();
     center.add(old.sub(hit(x, y))).clampScalar(-bounds, bounds);
     update();
@@ -323,6 +337,7 @@ export function world(canvas, regionMap) {
     zoom,
     spin,
     home,
+    focus,
     region,
     sync,
     draw,

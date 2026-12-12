@@ -1,3 +1,4 @@
+import { solarFactory } from "./fixtures/solar.js";
 import { test } from "node:test";
 import assertNode from "node:assert/strict";
 import { game, read } from "../src/game.js";
@@ -394,4 +395,20 @@ test("new ore, smelting, components and solar products conserve inputs and suppo
     assertNode.ok(g.s.sold[ore + 3] >= 7);
     assertNode.ok(g.study());
   }
+});
+
+test("a connected factory on island 24002 delivers five solar plants from mined ore across a reload", () => {
+  let factory = solarFactory();
+  const cash = factory.s.cash;
+  for (let t = 0; t < 3000 && factory.s.sold[33] < 5; t++) {
+    factory.tick();
+    if (t === 590) factory = game(read(JSON.stringify(factory.s)));
+  }
+  assertNode.equal(factory.s.sold[33], 5);
+  assertNode.equal(factory.s.cash, cash + 8250);
+  assertNode.equal(factory.s.xp, 550);
+  for (const i of [
+    1, 7, 13, 14, 16, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+  ])
+    assertNode.ok(factory.s.made[i] >= 5);
 });

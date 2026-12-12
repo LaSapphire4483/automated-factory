@@ -214,6 +214,65 @@ export function machine(k) {
 }
 export function cargo(i) {
   const g = group();
+  if (i >= 20) {
+    const box = (...args) => part(g, ...args);
+    if (i <= 22) {
+      for (const j of [-1, 0, 1])
+        box(
+          [0xef5445, 0xb780ff, 0xe7f5ff][i - 20],
+          j * 0.098,
+          0,
+          0,
+          0.2,
+          j ? 0.24 : 0.39,
+          0.27,
+          "gem",
+        ).rotation.z = -j * 0.6;
+    } else if (i === 23 || i === 25) {
+      box(i === 23 ? 0x88c7d4 : 0xececf5, 0, 0, 0, 0.34, 0.17, 0.26, "soft");
+      for (const x of [-0.08, 0.08])
+        box(i === 23 ? teal : navy, x, 0.086, 0, 0.024, 0.018, 0.23);
+    } else if (i === 24) {
+      box(0xa96dd8, 0, 0, 0, 0.28, 0.24, 0.28, "round");
+      box(snow, 0, 0.14, 0, 0.25, 0.08, 0.25, "round");
+      box(snow, 0, 0, 0, 0.29, 0.05, 0.29, "round");
+    } else if (i === 26) {
+      for (const j of [-1, 1]) {
+        box(0x94afbe, j * 0.16, 0, 0, 0.05, 0.13, 0.31);
+        box(0xcde5ee, 0, 0, j * 0.13, 0.33, 0.13, 0.05);
+      }
+    } else if (i === 27) {
+      box(navy, 0, 0, 0, 0.16, 0.31, 0.16, "round");
+      for (let j = -2; j <= 2; j++)
+        box(0xe5efff, 0, j * 0.05, 0, 0.31, 0.042, 0.31, "round");
+    } else if (i === 28 || i === 30) {
+      for (const x of i === 28 ? [0] : [-0.09, 0.09]) {
+        box(0x27b597, x, 0, 0, i === 28 ? 0.23 : 0.17, 0.28, 0.2, "round");
+        box(gold, x, 0.15, 0, 0.105, 0.05, 0.105, "round");
+      }
+      box(navy, 0, -0.04, 0, i === 28 ? 0.24 : 0.37, 0.07, 0.22, "soft");
+    } else if (i === 32) {
+      box(snow, 0, 0, 0, 0.31, 0.36, 0.26, "soft");
+      box(teal, 0, 0.065, 0.14, 0.22, 0.09, 0.025);
+      box(navy, 0, -0.12, 0.14, 0.21, 0.04, 0.025);
+    } else {
+      const h = i === 33 ? 0.09 : 0;
+      if (i === 33) box(snow, 0, -0.045, 0, 0.32, 0.2, 0.25, "soft");
+      box(i === 29 ? navy : snow, 0, h, 0, 0.42, 0.06, 0.31, "soft");
+      for (let x = -1; x <= 1; x++)
+        for (let z of [-1, 1])
+          box(
+            i === 29 ? 0x308ce5 : 0x364fc9,
+            x * 0.128,
+            h + 0.036,
+            z * 0.07,
+            0.112,
+            0.02,
+            0.12,
+          );
+    }
+    return g;
+  }
   if (i >= 12) {
     const box = (...args) => part(g, ...args);
     if (i === 12 || i === 13) {

@@ -1,11 +1,12 @@
 import { mapPicker } from "./mapPicker";
-import { randomSeed } from "./terrain";
+import { randomSeed, ores } from "./terrain";
 import "./style.css";
 import {
   createElement,
   Dices,
   Map as MapIcon,
   FlaskConical,
+  Mountain,
   PackageCheck,
   Pause,
   Play,
@@ -30,6 +31,7 @@ import {
   read,
   requirement,
   partCount,
+  smeltCount,
   key,
   fresh,
   names,
@@ -48,6 +50,7 @@ const icons = {
   Dices,
   Map: MapIcon,
   FlaskConical,
+  Mountain,
   PackageCheck,
   Pause,
   Play,
@@ -184,14 +187,14 @@ function labels() {
   }
 }
 const tips = [
-  "开采铁矿、铜矿或石英",
+  "点击矿格开采 · 用矿区按钮定位",
   "沿箭头运输，可按住拖动铺设",
-  "冶炼金属锭或熔制玻璃",
+  "冶炼矿石、熔制玻璃或提取锂盐",
   "接收任意货物，自动换取资金与研究点",
-  "2 份同类锭或玻璃 → 齿轮、线圈或镜片",
-  "组装电机、智能车辆和机器人",
+  "将两份同类材料压制成零件",
+  "组装电机、车辆、机器人和光储设备",
   "向前、右、左轮流送货，跳过堵塞出口",
-  "合金板、电路板、电池组和车架",
+  "制造精密部件、锂电芯或光伏片",
   "全额退回造价，机内货物会清空",
 ];
 function dock() {
@@ -365,7 +368,7 @@ function hud() {
     s.xp >= costs[s.level] && !requirement(s),
   );
   const has = (k) => Object.values(s.map).some((m) => m.k === k);
-  const ingot = s.sold[2] + s.sold[3] + s.sold[8],
+  const ingot = smeltCount(s.sold),
     part = partCount(s.sold);
   let title, steps;
   if (!total()) {
@@ -379,7 +382,7 @@ function hud() {
     title = "熔炉投产";
     steps = [
       ["在发货前接入熔炉", has(2) || ingot],
-      ["出售金属锭或玻璃", ingot],
+      ["出售一件熔炉产品", ingot],
       ["研究精密冲压 " + Math.min(s.xp, 20) + " / 20", s.xp >= 20],
     ];
   } else if (s.level === 1) {
@@ -390,12 +393,21 @@ function hud() {
       ["研究电机装配 " + Math.min(s.xp, 60) + " / 60", s.xp >= 60],
     ];
   } else if (s.sold[6] >= 20 && s.level === 3 && s.sold[11] >= 10) {
-    title = s.sold[18] >= 5 && s.sold[19] >= 5 ? "晴湾工业大亨" : "智慧物流";
-    steps = [
-      ["组装控制器", s.made[16]],
-      ["交付无人货车 " + Math.min(s.sold[18], 5) + " / 5", s.sold[18] >= 5],
-      ["交付巡检机器人 " + Math.min(s.sold[19], 5) + " / 5", s.sold[19] >= 5],
-    ];
+    if (s.sold[18] >= 5 && s.sold[19] >= 5) {
+      title = s.sold[33] >= 5 ? "晴湾工业大亨" : "海岛清洁能源";
+      steps = [
+        ["组装太阳能板", s.made[31]],
+        ["制造储能柜", s.made[32]],
+        ["交付光储电站 " + Math.min(s.sold[33], 5) + " / 5", s.sold[33] >= 5],
+      ];
+    } else {
+      title = "智慧物流";
+      steps = [
+        ["组装控制器", s.made[16]],
+        ["交付无人货车 " + Math.min(s.sold[18], 5) + " / 5", s.sold[18] >= 5],
+        ["交付巡检机器人 " + Math.min(s.sold[19], 5) + " / 5", s.sold[19] >= 5],
+      ];
+    }
   } else if (s.sold[6] >= 20 && s.level === 3) {
     title = "航拍订单";
     steps = [
@@ -432,7 +444,48 @@ $("#fold").onclick = () => $("#mission").classList.toggle("folded");
 if (innerWidth < 680 || innerHeight < 520) $("#fold").click();
 function page(name) {
   $(".heading b").textContent = name;
-  if (name === "新地图") {
+  dialog.scrollTop = 0;
+  if (name === "矿区") {
+    const sources = g.region.deposits;
+    article.innerHTML =
+      "<p>选择矿区跳转到对应位置。每个矿格都可以独立放一台采矿机。</p>" +
+      ores
+        .map(
+          (i) =>
+            '<div class="row oreRow"><strong>' +
+            img(names.length + i) +
+            goods[i] +
+            "</strong><div>" +
+            sources
+              .map(([x, z, t], id) =>
+                t !== i
+                  ? ""
+                  : '<button data-ore="' +
+                    i +
+                    '" data-site="' +
+                    id +
+                    '">' +
+                    (Math.abs(z) < 8 ? "中" : z < 0 ? "北" : "南") +
+                    (x < 0 ? "西" : "东") +
+                    " " +
+                    x +
+                    ", " +
+                    z +
+                    "</button>",
+              )
+              .join("") +
+            "</div></div>",
+        )
+        .join("");
+    $$("[data-site]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const [x, z] = sources[Number(b.dataset.site)];
+          dialog.close();
+          camera(() => view.focus(x, z));
+        }),
+    );
+  } else if (name === "新地图") {
     mapPicker(article, s.seed, (seed) => {
       replace(fresh(seed));
       dialog.close();
@@ -541,11 +594,14 @@ function page(name) {
         .join("");
   } else if (name === "手册") {
     article.innerHTML =
-      "<b>在随机地图上开工</b><p>点击上方「换岛」预览种子，输入 0 可回到经典岛。先手动保存，可以保留原工厂。</p><b>从矿床到发货站</b><p>用上方的北岸或南岸按钮寻找蓝色石英。把采矿机放在矿床上，沿出口箭头放传送带或加工设备，最后接发货站。不同原料可以从不同方向输入。</p><b>生产配方</b><p>设备按来料自动选配方，也可空手点选设备指定配方。精工台可为相邻的精工台供料。例如用铁锭和铜锭做合金板，再配齿轮做车架。组装厂也能串联。完成航拍订单后，交付无人货车和巡检机器人各 5 台。以下为提速前的生产时间。</p>" +
+      "<b>在随机地图上开工</b><p>点击上方「换岛」预览种子，输入 0 可回到经典岛。先手动保存，可以保留原工厂。</p><b>从矿床到发货站</b><p>点击右侧「矿区」查找六种矿物。把采矿机放在矿床上，沿出口箭头放传送带或加工设备，最后接发货站。不同原料可以从不同方向输入。</p><b>生产配方</b><p>设备按来料自动选配方，也可空手点选设备指定配方。精工台可为相邻的精工台供料。例如用铁锭和铜锭做合金板，再配齿轮做车架。组装厂也能串联。物流订单完成后，再交付 5 座光储电站。以下为提速前的生产时间。</p>" +
+      '<div class="filters"><button class="active" data-filter="0">全部</button><button data-filter="1">光储</button><button data-filter="2">物流</button><button data-filter="3">基础</button></div>' +
       recipes
         .map(
           ([k, inputs, out, t]) =>
-            '<div class="row"><span>' +
+            '<div class="row" data-recipe="' +
+            (out >= 23 ? 1 : out >= 12 ? 2 : 3) +
+            '"><span>' +
             img(names.length + out) +
             goods[out] +
             "</span><span>" +
@@ -560,7 +616,7 @@ function page(name) {
       "<br><b>物流与操作</b><p>分流器依次尝试前、右、左。出口堵塞时检查方向、配方和下游库存。拆除返还全款，清空机内货物。</p><p>空手点设备查看或旋转。1–8 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，M 查看全岛，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
   } else {
     article.innerHTML =
-      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">v0.3 · 种子 ' +
+      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">v0.4 · 种子 ' +
       s.seed +
       '<button class="danger" id="reset">原岛重开</button></div>';
     $("#save").onclick = () => {
@@ -588,11 +644,25 @@ function page(name) {
     };
     $("#reset").onclick = () => {
       if (confirm("重置当前岛屿？手动存档将保留。")) {
-        replace(fresh(s.seed));
+        replace(fresh(s.seed, s.layout));
         dialog.close();
       }
     };
   }
+  $$("[data-filter]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        $$("[data-filter]").forEach((o) =>
+          o.classList.toggle("active", o === b),
+        );
+        $$("[data-recipe]").forEach(
+          (o) =>
+            (o.hidden =
+              b.dataset.filter !== "0" &&
+              o.dataset.recipe !== b.dataset.filter),
+        );
+      }),
+  );
   dialog.showModal();
 }
 $$("[data-page]").forEach((b) => (b.onclick = () => page(b.dataset.page)));

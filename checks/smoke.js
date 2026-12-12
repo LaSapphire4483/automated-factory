@@ -21,8 +21,10 @@ try {
   await page.screenshot({ path: "/tmp/bay.png" });
   const click = (selector) => page.locator(selector).click({ timeout: 20000 });
   const pause = (ms) => page.waitForTimeout(ms);
+  // For the random test the home camera is centered seven tiles farther west.
+  let span = process.env.RANDOM_TEST ? 16 : 13;
   const at = (x, z) => {
-    const scale = 768 / 13;
+    const scale = 768 / span;
     return [
       683 + (Math.cos(0.51) * x - Math.sin(0.51) * (z - 0.58)) * scale,
       384 +
@@ -121,7 +123,7 @@ try {
     await click('[data-page="设置"]');
     await click("#save");
     const factory = await state();
-    assert.equal(factory.map["0,-2"].target, 12);
+    assert.equal(factory.map["-7,-2"].target, 12);
     assert.ok(factory.sold[12] > 0, JSON.stringify(factory));
     console.log("Seed, alloy sales", factory.seed, factory.sold[12]);
     await click("#newMap");
@@ -131,6 +133,27 @@ try {
     await click("#load");
     await click("#newMap");
     assert.equal(await page.locator("#currentSeed").textContent(), "24002");
+    await click("#close");
+    await click('[data-speed="4"]');
+    await click('[data-page="矿区"]');
+    await page.screenshot({ path: "/tmp/mines.png" });
+    await click('[data-ore="20"][data-site="10"]');
+    span = 13;
+    await build(0, 0, 0);
+    await build(2, 1, 0);
+    await build(4, 2, 0);
+    await build(3, 3, 0);
+    await page.keyboard.press("Escape");
+    await pause(5200);
+    await click('[data-page="设置"]');
+    await click("#save");
+    const solar = await state();
+    assert.ok(solar.sold[26] > 0, JSON.stringify(solar));
+    console.log("Aluminum frames delivered", solar.sold[26]);
+    await page.screenshot({ path: "/tmp/aluminium.png" });
+    await click('[data-page="手册"]');
+    await click('[data-filter="1"]');
+    assert.equal(await page.locator("[data-recipe]:visible").count(), 11);
     await click("#close");
     await click('[data-page="统计"]');
     await page.screenshot({ path: "/tmp/production-stats.png" });

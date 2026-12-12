@@ -824,14 +824,8 @@ article .row {
   width: 10px;
   height: 10px;
   border-radius: 10px;
-  background: #516c8b;
+  background: var(--dot);
   margin-right: 4px;
-}
-.legend span:nth-child(2):before {
-  background: #ed7528;
-}
-.legend span:nth-child(3):before {
-  background: #00abc4;
 }
 #seed {
   flex: 1;
@@ -871,5 +865,43 @@ article .row {
 @media (max-width: 680px) {
   .regions button {
     padding: 0 7px;
+  }
+}
+.legend {
+  flex-wrap: wrap;
+}
+
+.oreRow strong {
+  white-space: nowrap;
+}
+.oreRow div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: flex-end;
+}
+.oreRow button {
+  font-size: 12px;
+  padding: 7px 9px;
+}
+nav [data-page="矿区"] svg {
+  color: #df853c;
+  fill: #fff0cf;
+}
+.filters {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.filters button.active {
+  background: var(--green);
+  color: white;
+}
+@media (max-width: 680px) {
+  .oreRow img {
+    width: 25px;
+  }
+  .oreRow button {
+    padding: 6px;
   }
 }
