@@ -185,6 +185,52 @@ export function machine(k) {
 }
 export function cargo(i) {
   const g = group();
+  if (i === 7) {
+    for (let j = -1; j <= 1; j++)
+      part(
+        g,
+        j === 0 ? 0x6fefff : 0x26bbd8,
+        j * 0.094,
+        0,
+        0,
+        0.16,
+        j === 0 ? 0.43 : 0.29,
+        0.2,
+        "gem",
+      ).rotation.z = -j * 0.4;
+    return g;
+  }
+  if (i === 8) {
+    for (let y of [-0.045, 0.045])
+      part(g, 0x7ddfee, 0, y, 0, 0.34, 0.07, 0.28, "soft");
+    part(g, snow, -0.07, 0.086, 0, 0.025, 0.012, 0.22).rotation.y = 0.4;
+    return g;
+  }
+  if (i === 9) {
+    part(g, navy, 0, 0, 0, 0.35, 0.15, 0.35, "round");
+    part(g, 0x24ccff, 0, 0.074, 0, 0.28, 0.13, 0.28, "rock");
+    part(g, snow, -0.055, 0.14, 0.04, 0.07, 0.03, 0.07, "round");
+    return g;
+  }
+  if (i === 10) {
+    part(g, gold, 0, 0, 0, 0.35, 0.26, 0.2, "soft");
+    part(g, navy, 0, 0, 0.11, 0.21, 0.12, 0.21, "round").rotation.x =
+      Math.PI / 2;
+    part(g, 0x65e2ff, 0, 0, 0.18, 0.14, 0.03, 0.14, "round").rotation.x =
+      Math.PI / 2;
+    part(g, navy, -0.08, 0.14, 0, 0.1, 0.05, 0.09);
+    return g;
+  }
+  if (i === 11) {
+    part(g, snow, 0, 0, 0, 0.22, 0.16, 0.28, "soft");
+    part(g, 0x2185d4, 0, 0.01, 0.135, 0.16, 0.105, 0.05, "soft");
+    for (let j of [-1, 1]) {
+      part(g, orange, 0, 0.04, 0, 0.041, 0.055, 0.43).rotation.y = j * 0.785;
+      for (let k of [-1, 1])
+        part(g, navy, 0.15 * j, 0.086, 0.15 * k, 0.15, 0.04, 0.15, "round");
+    }
+    return g;
+  }
   const color = [
     0x637b9b,
     orange,

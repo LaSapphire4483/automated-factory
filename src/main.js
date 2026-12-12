@@ -1,6 +1,7 @@
 import "./style.css";
 import {
   createElement,
+  Map as MapIcon,
   FlaskConical,
   PackageCheck,
   Pause,
@@ -35,10 +36,12 @@ import {
   costs,
   value,
   recipe,
+  recipes,
   dirs,
 } from "./game";
 import { world } from "./world";
 const icons = {
+  Map: MapIcon,
   FlaskConical,
   PackageCheck,
   Pause,
@@ -171,12 +174,12 @@ function labels() {
   }
 }
 const tips = [
-  "放在铁矿或铜矿上，每 2.5 秒采集一份",
+  "开采铁矿、铜矿或石英",
   "沿箭头运输，可按住拖动铺设",
-  "铁矿 → 铁锭，铜矿 → 铜锭",
+  "熔炉投产锭或熔制玻璃",
   "接收任意货物，自动换取资金与研究点",
-  "2 铁锭 → 齿轮，2 铜锭 → 线圈",
-  "齿轮 + 线圈 → 电机",
+  "2 份同类锭或玻璃 → 齿轮、线圈或镜片",
+  "组装电机、相机或航拍无人机",
   "向前、右、左轮流送货，跳过堵塞出口",
   "全额退回造价，机内货物会清空",
 ];
@@ -285,7 +288,7 @@ function inspect() {
     '</b><button id="hide">' +
     svg("X") +
     "</button></div>" +
-    tips[m.k] +
+    (recipe(m) ? "加工中 · " + goods[recipe(m)[2]] : tips[m.k]) +
     "<br>" +
     count +
     " " +
@@ -334,8 +337,8 @@ function hud() {
     s.xp >= costs[s.level] && !requirement(s),
   );
   const has = (k) => Object.values(s.map).some((m) => m.k === k);
-  const ingot = s.sold[2] + s.sold[3],
-    part = s.sold[4] + s.sold[5];
+  const ingot = s.sold[2] + s.sold[3] + s.sold[8],
+    part = s.sold[4] + s.sold[5] + s.sold[9];
   let title, steps;
   if (!total()) {
     title = "第一条生产线";
@@ -345,21 +348,28 @@ function hud() {
       ["连接发货站，出售货物", false],
     ];
   } else if (!s.level) {
-    title = "冶炼金属";
+    title = "熔炉投产";
     steps = [
       ["在发货前接入熔炉", has(2) || ingot],
-      ["出售一块金属锭", ingot],
+      ["出售金属锭或玻璃", ingot],
       ["研究精密冲压 " + Math.min(s.xp, 20) + " / 20", s.xp >= 20],
     ];
   } else if (s.level === 1) {
     title = "精密零件";
     steps = [
-      ["制造齿轮或线圈", s.made[4] + s.made[5]],
+      ["制造零件", s.made[4] + s.made[5] + s.made[9]],
       ["出售零件 " + Math.min(part, 5) + " / 5", part >= 5],
       ["研究电机装配 " + Math.min(s.xp, 60) + " / 60", s.xp >= 60],
     ];
+  } else if (s.sold[6] >= 20 && s.level === 3) {
+    title = s.sold[11] >= 10 ? "晴湾工业大亨" : "航拍订单";
+    steps = [
+      ["用石英制成玻璃和镜片", s.made[9]],
+      ["镜片和铜锭组装相机", s.made[10]],
+      ["交付无人机 " + Math.min(s.sold[11], 10) + " / 10", s.sold[11] >= 10],
+    ];
   } else {
-    title = s.sold[6] >= 20 && s.level === 3 ? "晴湾工业大亨" : "电机订单";
+    title = "电机订单";
     steps = [
       ["两路零件接入组装厂", s.made[6]],
       ["交付电机 " + Math.min(s.sold[6], 20) + " / 20", s.sold[6] >= 20],
@@ -403,8 +413,8 @@ function page(name) {
             t +
             "<br><small>" +
             [
-              "解锁冲压机、分流器及两种零件",
-              "解锁组装厂与电机配方",
+              "解锁冲压机、分流器及三种零件",
+              "解锁组装厂、电机、相机与无人机",
               "提升生产速度与传送速度",
             ][i] +
             '</small></div><button class="primary" ' +
@@ -455,10 +465,26 @@ function page(name) {
         .join("");
   } else if (name === "手册") {
     article.innerHTML =
-      "<b>01　从矿床到发货站</b><p>点击采矿机，再点带标签的铁矿或铜矿。默认朝右下，在白色箭头指向的下一格放传送带，再接发货站。相邻机器也能直接交接。树木会自动让位，水域不可建造。</p><b>02　打造更值钱的产品</b><p>铁矿 → 熔炉 → 铁锭 × 2 → 冲压机 → 齿轮<br>铜矿 → 熔炉 → 铜锭 × 2 → 冲压机 → 线圈<br>齿轮 + 线圈 → 组装厂 → 电机</p><p>任意侧可进料，沿箭头出料。分流器依次尝试前、右、左。若机器堵塞，检查出口方向、原料类型及下游库存。拆除全额返款，清空其中货物。</p><b>03　操作</b><p>空手点设备查看或旋转。1–7 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
+      "<b>从矿床到发货站</b><p>用上方的北岸或南岸按钮寻找蓝色石英。把采矿机放在矿床上，沿出口箭头放传送带或加工设备，最后接发货站。不同原料可以从不同方向输入。</p><b>生产配方</b><p>设备按来料自动选配方。每种组装产品推荐使用独立的组装厂。以下为提速前的生产时间。</p>" +
+      recipes
+        .map(
+          ([k, inputs, out, t]) =>
+            '<div class="row"><span>' +
+            img(7 + out) +
+            goods[out] +
+            "</span><span>" +
+            inputs.map((i) => goods[i]).join(" + ") +
+            "<br><small>" +
+            names[k] +
+            " · " +
+            t / 10 +
+            " 秒</small></span></div>",
+        )
+        .join("") +
+      "<br><b>物流与操作</b><p>分流器依次尝试前、右、左。出口堵塞时检查方向、配方和下游库存。拆除返还全款，清空机内货物。</p><p>空手点设备查看或旋转。1–7 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，M 查看全岛，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
   } else {
     article.innerHTML =
-      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">晴湾工厂 · v0.1<button class="danger" id="reset">重新开始</button></div>';
+      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row">晴湾工厂 · v0.2<button class="danger" id="reset">重新开始</button></div>';
     $("#save").onclick = () => {
       save("manual");
       dialog.close();
@@ -519,6 +545,9 @@ function camera(fn) {
   hover = null;
   $$(".profit").forEach((el) => el.remove());
 }
+$$("[data-zone]").forEach(
+  (b) => (b.onclick = () => camera(() => view.region(b.dataset.zone))),
+);
 $("#home").onclick = () => camera(view.home);
 $("#rotate").onclick = () => camera(() => view.spin(Math.PI / 4));
 $("#plus").onclick = () => camera(() => view.zoom(0.8));
@@ -541,6 +570,7 @@ window.addEventListener("keydown", (e) => {
     else $("#turn")?.click();
   }
   if (k === "q" || k === "e") camera(() => view.spin(k === "q" ? -0.32 : 0.32));
+  if (k === "m") camera(() => view.region("all"));
   if (k === "h") camera(view.home);
   if (k === "x") choose(7);
   if (/^[1-7]$/.test(k)) choose(+k - 1);

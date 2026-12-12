@@ -1,6 +1,6 @@
 import { backdrop, moving } from "./backdrop";
 import * as T from "three";
-import { dirs, key, land, recipe } from "./game";
+import { dirs, key, land, recipe, goods as products, bounds } from "./game";
 import { group, part, machine, cargo, arrow } from "./models";
 import { island } from "./island";
 function lights(scene) {
@@ -9,10 +9,10 @@ function lights(scene) {
   sun.position.set(-8, 15, 7);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
-    left: -15,
-    right: 15,
-    top: 15,
-    bottom: -15,
+    left: -21,
+    right: 21,
+    top: 21,
+    bottom: -21,
     near: 1,
     far: 50,
   });
@@ -35,7 +35,7 @@ export function world(canvas) {
   const ray = new T.Raycaster(),
     plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
   const models = new Map(),
-    goods = Array.from({ length: 7 }, (_, i) => cargo(i));
+    goods = Array.from({ length: products.length }, (_, i) => cargo(i));
   const machines = Array.from({ length: 7 }, (_, i) => machine(i).g);
   const thumbnails = [];
   const studio = new T.Scene();
@@ -126,6 +126,26 @@ export function world(canvas) {
     center.set(0, 0, 0.58);
     update();
   }
+  function region(zone) {
+    if (zone === "all") {
+      angle = width > height ? Math.PI / 2 : 0;
+      pitch = 1.02;
+      span =
+        width > height
+          ? Math.max(25, (44 * height) / width)
+          : Math.max(43, (24 * height) / width);
+      center.set(
+        Math.sin(angle) * span * 0.06,
+        0,
+        Math.cos(angle) * span * 0.06,
+      );
+      update();
+    } else {
+      home();
+      center.z += zone === "north" ? -11 : 11;
+      update();
+    }
+  }
   function resize() {
     width = innerWidth;
     height = innerHeight;
@@ -159,14 +179,14 @@ export function world(canvas) {
     return [((v.x + 1) * width) / 2, ((1 - v.y) * height) / 2];
   }
   function move(dx, dy) {
-    center.add(hit(0, 0).sub(hit(dx, dy))).clampScalar(-10, 10);
+    center.add(hit(0, 0).sub(hit(dx, dy))).clampScalar(-bounds, bounds);
     update();
   }
   function zoom(n, x = width / 2, y = height / 2) {
     const old = hit(x, y);
-    span = T.MathUtils.clamp(span * n, 5, 30);
+    span = T.MathUtils.clamp(span * n, 5, 54);
     update();
-    center.add(old.sub(hit(x, y))).clampScalar(-10, 10);
+    center.add(old.sub(hit(x, y))).clampScalar(-bounds, bounds);
     update();
   }
   function spin(x, y = 0) {
@@ -281,6 +301,7 @@ export function world(canvas) {
     zoom,
     spin,
     home,
+    region,
     sync,
     draw,
     get angle() {

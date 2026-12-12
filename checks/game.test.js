@@ -179,3 +179,27 @@ test("four miners feed a continuous aerial camera drone line across the north pe
     s.sold[11] + s.map["0,-10"].bag.filter((i) => i === 10).length,
   );
 });
+test("glass and lens sales unlock research and mixed input cannot change an active recipe", () => {
+  const { s, build, tick, study } = game();
+  build(4, 11, 0, 0);
+  build(5, 11, 2, 0);
+  build(6, 11, 3, 0);
+  for (let i = 0; i < 230; i++) tick();
+  assertNode.ok(s.sold[8] >= 7);
+  assertNode.ok(study());
+  build(6, 11, 7, 0);
+  build(6, 11, 4, 2);
+  // Give the press just enough glass to start work, then deliver earlier-priority iron.
+  const press = s.map["6,11"];
+  press.bag.push(8, 8);
+  tick();
+  press.bag.push(2, 2);
+  for (let i = 0; i < 29; i++) tick();
+  assertNode.equal(press.out, 9);
+  assertNode.equal(press.bag.filter((i) => i === 2).length, 2);
+  press.d = 1;
+  assertNode.equal(build(6, 12, 3, 0), undefined);
+  for (let i = 0; i < 550; i++) tick();
+  assertNode.ok(s.sold[9] >= 9);
+  assertNode.ok(study());
+});

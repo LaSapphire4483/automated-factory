@@ -1,5 +1,5 @@
 import * as T from "three";
-import { land, key, dirs } from "./game";
+import { land, key, dirs, deposits, bounds } from "./game";
 import { part, group, navy, snow, orange, teal, batch } from "./models";
 export function island(scene) {
   let seed = 991;
@@ -12,16 +12,9 @@ export function island(scene) {
     grid = group(scene);
   const wood = 0xab6c45,
     red = 0xfa503b;
-  const centers = [
-    [-4, -2],
-    [-4, 2],
-    [5, -4],
-    [6, 3],
-    [-7, -4],
-    [1, 7],
-  ];
-  for (let x = -11; x <= 11; x++)
-    for (let z = -11; z <= 11; z++) {
+  const centers = deposits;
+  for (let x = -bounds; x <= bounds; x++)
+    for (let z = -bounds; z <= bounds; z++) {
       const r = land(x, z);
       if (r === -2) continue;
       const edge = dirs.some(([a, b]) => land(x + a, z + b) === -2);
@@ -50,7 +43,7 @@ export function island(scene) {
         const main = centers.some(([a, b]) => x === a && z === b);
         part(
           tile,
-          r ? 0xd59a60 : 0x8d9a91,
+          r === 7 ? 0x69bfc7 : r ? 0xd59a60 : 0x8d9a91,
           0,
           0.009,
           0,
@@ -64,15 +57,17 @@ export function island(scene) {
           const o = part(
             tile,
             pick(
-              r
-                ? [0xfd9147, 0xdd6533, 0xffb666, 0xef7839]
-                : [0x697e9b, 0xb1cee0, 0x8aaaca, 0x526b83],
+              r === 7
+                ? [0x46e6ea, 0x8cffff, 0x48bcf4, 0xe0ffff]
+                : r
+                  ? [0xfd9147, 0xdd6533, 0xffb666, 0xef7839]
+                  : [0x697e9b, 0xb1cee0, 0x8aaaca, 0x526b83],
             ),
             ((n % 3) - 1) * 0.285,
             h * 0.24,
             (Math.floor(n / 3) - 1) * 0.29,
             0.38,
-            h,
+            r === 7 ? h * 1.4 : h,
             0.39,
             "gem",
           );
@@ -81,14 +76,17 @@ export function island(scene) {
         }
       } else {
         const dist = Math.hypot(x, z);
-        if ((dist > 7 && rand() < 0.53) || (dist > 5.5 && rand() < 0.12)) {
+        if (
+          (edge && rand() < 0.62) ||
+          (dist > 5.5 && rand() < (Math.abs(z) >= 8 ? 0.09 : 0.18))
+        ) {
           const h = 0.85 + rand() * 1.32;
-          if (z < -6 && x < 4 && x > -5) {
+          if (z < -6 && x < 4 && x > -5 && (edge || z > -9)) {
             part(tile, 0x91a590, 0, 0.17, 0, 1.55, h, 1.5, "rock");
             part(tile, 0x78bb4e, 0, 0.38, 0, 1.49, h * 0.92, 1.43, "rock");
           } else {
             part(tile, wood, 0, 0.26, 0, 0.16, 0.62, 0.16, "round");
-            if (rand() < 0.63) {
+            if (rand() < (z > 8 ? 0.23 : 0.65)) {
               const shades = pick([
                 [0x238d65, 0x36ae65, 0x66c855],
                 [0x238273, 0x239b79, 0x38b776],
@@ -107,9 +105,10 @@ export function island(scene) {
                   "cone",
                 );
             } else {
-              let col = pick([
-                0x73c837, 0xffb83b, 0x3ab563, 0xb6d83e, 0x36be83,
-              ]);
+              let col =
+                z > 8
+                  ? pick([0xffac9b, 0xff8c98, 0xffcdb4, 0xea89b1])
+                  : pick([0x73c837, 0xffb83b, 0x3ab563, 0xb6d83e, 0x36be83]);
               part(tile, col, 0, h * 0.6, 0, 1.1, h * 0.8, 1.07, "rock");
               part(tile, col, 0.3, h * 0.45, 0.24, 0.64, 0.75, 0.69, "rock");
             }
@@ -181,7 +180,7 @@ export function island(scene) {
   for (let i = 0; i < 650; i++) {
     const x = 48 * rand() - 24,
       z = 48 * rand() - 24;
-    if (Math.hypot(x, z) < 9) continue;
+    if (land(Math.round(x), Math.round(z)) !== -2) continue;
     part(
       ground,
       pick([0x87e4f5, 0x97e9fa, 0x53c9ea]),

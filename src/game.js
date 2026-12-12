@@ -83,9 +83,10 @@ function fresh() {
 }
 const costs = [20, 60, 100];
 export function requirement(s) {
-  if (s.level === 0 && s.sold[2] + s.sold[3] < 1) return "先出售 1 块金属锭";
-  if (s.level === 1 && s.sold[4] + s.sold[5] < 5)
-    return "先出售 5 件齿轮或线圈";
+  if (s.level === 0 && s.sold[2] + s.sold[3] + s.sold[8] < 1)
+    return "先出售 1 件金属锭或玻璃";
+  if (s.level === 1 && s.sold[4] + s.sold[5] + s.sold[9] < 5)
+    return "先出售 5 件齿轮、线圈或镜片";
   if (s.level === 2 && !s.sold[6]) return "先出售 1 台电机";
   return "";
 }

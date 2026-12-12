@@ -132,7 +132,7 @@ try {
     await click('[data-page="科技"]');
     await click("[data-study]:enabled");
     await page.waitForFunction(
-      () => document.querySelector("#taskname").textContent === "晴湾工业大亨",
+      () => document.querySelector("#taskname").textContent === "航拍订单",
     );
     await page.mouse.move(500, 100);
     await pause(900);
@@ -145,6 +145,60 @@ try {
     await pause(2500);
     await page.mouse.move(550, 120);
     await page.screenshot({ path: "/tmp/factory.png" });
+    await click('[data-speed="0"]');
+    await click('[data-zone="all"]');
+    await page.screenshot({ path: "/tmp/overview.png" });
+    await click('[data-zone="north"]');
+    await page.screenshot({ path: "/tmp/north.png" });
+    // The north camera is 11 tiles above home. Build the complete drone line with UI tools.
+    let dir = 0;
+    async function north(k, x, z, d) {
+      await page.keyboard.press(String(k + 1));
+      while (dir !== d) {
+        await page.keyboard.press("r");
+        dir = (dir + 1) % 4;
+      }
+      await page.mouse.click(...at(x, z + 11));
+    }
+    for (const [k, x, z] of [
+      [0, -4, -11],
+      [2, -3, -11],
+      [4, -2, -11],
+      [1, -1, -11],
+    ])
+      await north(k, x, z, 0);
+    for (const x of [0, 1]) {
+      await north(0, x, -14, 1);
+      await north(2, x, -13, 1);
+      await north(1, x, -12, 1);
+      await north(x ? 4 : 5, x, -11, 1);
+    }
+    await north(0, 4, -11, 1);
+    await north(2, 4, -10, 2);
+    await north(1, 3, -10, 2);
+    await north(4, 2, -10, 2);
+    await north(5, 1, -10, 2);
+    await north(5, 0, -10, 1);
+    await north(3, 0, -9, 1);
+    await page.keyboard.press("Escape");
+    await click('[data-speed="4"]');
+    await page.waitForFunction(
+      () => document.querySelector("#taskname").textContent === "晴湾工业大亨",
+      null,
+      { timeout: 45000 },
+    );
+    await page.screenshot({ path: "/tmp/drones.png" });
+    await click('[data-page="设置"]');
+    await click("#save");
+    const flight = await state();
+    assert.ok(flight.sold[11] >= 10);
+    console.log("Drone order complete", flight.sold[11], flight.cash);
+    await page.reload();
+    await page.waitForFunction(
+      () => document.querySelector("#taskname").textContent === "晴湾工业大亨",
+    );
+    await click('[data-zone="south"]');
+    await page.screenshot({ path: "/tmp/south.png" });
   }
   await click("#plus");
   await click("#rotate");
