@@ -1,15 +1,20 @@
 import * as T from "three";
-import { dirs, key, recipe } from "./game";
-import { transportFactor } from "./development";
-import { footprintShadow } from "./finish";
-import { group, part, machine } from "./models";
+import { dirs, key, recipe } from "./game.js";
+import { transportFactor } from "./development.js";
+import { footprintShadow } from "./finish.js";
+import { group, part, machine } from "./models.js";
 
 // Store only per-instance transforms, not a copy of every Three.js node per
 // belt, rotor and product. Buffers grow geometrically and are reused.
 export function instances(scene, layer) {
-  const buckets = new Map();
+  const buckets = new Map(),
+    ids = new WeakMap();
   function add(source, matrix) {
-    const id = source.geometry.id + "/" + source.material.id;
+    let id = ids.get(source);
+    if (id === undefined) {
+      id = source.geometry.id + "/" + source.material.id;
+      ids.set(source, id);
+    }
     let mesh = buckets.get(id);
     if (!mesh || mesh.count === mesh.instanceMatrix.count) {
       const old = mesh;
@@ -119,7 +124,9 @@ export function production(scene, machines, goods, vapour) {
     return parts(root);
   });
   const cast = part(group(), 0xffffff, 0, 0, 0, 1, 1, 1);
-  const steam = group(scene);
+  // Bound sprite work even in a screen filled with operating furnaces.
+  const steam = group(scene),
+    puffLimit = 240;
   const world = new T.Matrix4(),
     local = new T.Matrix4(),
     combined = new T.Matrix4();
@@ -181,7 +188,13 @@ export function production(scene, machines, goods, vapour) {
     const delta = (frac * transportFactor(s) * (s.level === 3 ? 1.5 : 1)) / 8;
     for (const m of active) {
       const k = m.k;
-      if (k === 2 && !small && m.out === null && recipe(m)) {
+      if (
+        k === 2 &&
+        !small &&
+        puffs < puffLimit &&
+        m.out === null &&
+        recipe(m)
+      ) {
         const [dx, dz] = dirs[m.d];
         for (let i = 0; i < 6; i++) {
           if (puffs === steam.children.length) {

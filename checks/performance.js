@@ -147,9 +147,11 @@ try {
   await page.goto(process.env.URL || "http://localhost:4173/SunnyBay.html");
   assert.ok(await page.locator(".tool").count());
   console.log("factory", Object.keys(s.map).length);
+  await page.evaluate(() => document.querySelector('[data-speed="0"]').click());
   await sample("initial", 1);
   await step();
   console.log("resident", await memory());
+  await page.evaluate(() => document.querySelector('[data-speed="1"]').click());
   await sample("running", 13);
   await sample("rotating", 5, "#rotate");
   await page.evaluate(() => document.querySelector('[data-speed="0"]').click());
@@ -196,9 +198,20 @@ try {
       await page.mouse.move(610, 280);
       await page.mouse.up();
       await step();
+      const placed = async () =>
+        page.evaluate(() => {
+          document.querySelector('[data-page="设置"]').click();
+          document.querySelector("#save").click();
+          return Object.keys(
+            JSON.parse(localStorage.getItem("sunnybay-v1-manual")).map,
+          ).length;
+        });
+      const belts = await placed();
+      assert.ok(belts > 1);
       await page.keyboard.press("x");
       await page.mouse.click(430, 265);
       await step();
+      assert.equal(await placed(), belts - 1);
       await page.keyboard.press("Escape");
       await quality(2);
       await quality(1);

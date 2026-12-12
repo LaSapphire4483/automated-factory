@@ -715,7 +715,7 @@ function page(name, research = false) {
       "<br><b>机器人运输</b><p>开局配有一台巡检机器人。点「运输」派单，依次点击取货设备和收货设备。机器人可跨越建筑，优先取走已完成的货物。返程时普通出口照常运行。要扩充机队，请在运输面板选择留用，组装厂下一台机器人或无人机会自动入队。拆除航线端点会召回机组，机上货物将在下次派单时送出。</p><b>物流与操作</b><p>分流器依次尝试前、右、左。出口堵塞时检查方向、配方和下游库存。拆除返还全款，清空机内货物。</p><p>空手点设备查看或旋转。1–8 建造，R 转向，X 拆除，Esc 取消，空格暂停。按住拖动连续铺带，右键拖动改变视角，Q / E 旋转，M 查看全岛，H 复位。触屏双指捏合缩放。打开面板时模拟暂停。</p>";
   } else {
     article.innerHTML =
-      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row quality">画质<button data-quality="0">流畅</button><button data-quality="1">均衡</button><button data-quality="2">精细</button></div><div class="row">v0.7 · 种子 ' +
+      '<p>每 15 秒自动保存在当前浏览器。手动存档单独保留，读取会替换当前进度。</p><div class="row"><button id="save" class="primary">手动保存</button><button id="load">读取手动存档</button></div><div class="row quality">画质<button data-quality="0">流畅</button><button data-quality="1">均衡</button><button data-quality="2">精细</button></div><div class="row">v0.7.1 · 种子 ' +
       s.seed +
       '<button class="danger" id="reset">原岛重开</button></div>';
     const presets = $$("[data-quality]");
@@ -947,7 +947,10 @@ canvas.onpointermove = (e) => {
     }
     drag.start = end;
     hover = end;
-    refresh();
+    view.previewBelt();
+    view.sync(s, true);
+    labels();
+    hud();
   } else camera(() => view.move(dx, dy));
   drag.x = e.clientX;
   drag.y = e.clientY;
@@ -992,7 +995,6 @@ function frame(now) {
           const tag = document.createElement("span");
           tag.className = "profit";
           tag.textContent = "+" + amount;
-
           tag.style.left = x + "px";
           tag.style.top = y + "px";
           $("#markers").append(tag);

@@ -369,7 +369,7 @@ export function world(canvas, regionMap) {
     previousDir,
     previousCell,
     redraw = true;
-  function sync(s) {
+  function sync(s, laying = false) {
     // Buildings can be deleted in place. Remember the old IDs separately.
     for (const id of occupied)
       if (!s.map[id]) {
@@ -384,7 +384,7 @@ export function world(canvas, regionMap) {
       }
     factory.sync(map);
     project = true;
-    renderer.shadowMap.needsUpdate = true;
+    if (!laying) renderer.shadowMap.needsUpdate = true;
     cache.invalidate();
   }
   const occupied = new Set();
@@ -446,6 +446,9 @@ export function world(canvas, regionMap) {
   }
   return {
     thumbnails,
+    previewBelt() {
+      navigate();
+    },
     requestDraw() {
       redraw = true;
     },
