@@ -200,3 +200,9 @@ URL=http://localhost:4173/SunnyBay.html node checks/solar.js
 - src/world.js、src/island.js、src/models.js 与 src/backdrop.js 负责 Three.js 模型、地形、相机、动画与静态颜色和深度缓存。
 - src/main.js 与 src/style.css 负责交互、任务、统计、存档和时间控制。
 - 场景由程序生成，界面使用 Lucide 图标。单文件版本内附 Three.js 与 Lucide 许可文本。
+
+## 许可
+
+项目有权授权的原创代码和文档采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。本许可不向 Anthropic 及第 2 条列出的相关方授予使用权。独立用户仍可按第 2(c) 条为自己的项目选择开发工具。
+
+Three.js、Lucide 及其他第三方组件保留各自的许可。分发单文件版本时请一并提供项目许可，并保留内嵌的第三方许可声明。
