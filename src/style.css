@@ -1120,3 +1120,44 @@ nav [data-page="运输"] svg {
 article [data-buy] {
   white-space: nowrap;
 }
+
+.belt-plan-dot {
+  position: absolute;
+  pointer-events: none;
+  top: 0;
+  left: 0;
+  width: 17px;
+  height: 17px;
+  color: white;
+  text-align: center;
+  font: bold 11px/13px sans-serif;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #07825e;
+  box-shadow: 0 0 0 1px #173845;
+}
+.belt-plan-dot[data-invalid="true"] {
+  background: #bc433b;
+}
+#hint:has(#beltBuild) {
+  max-width: min(95vw, 500px);
+  flex-wrap: wrap;
+  gap: 5px;
+  white-space: normal;
+  padding: 5px 9px;
+}
+#hint:has(#beltBuild) button {
+  padding: 4px 7px;
+  min-height: 40px;
+  pointer-events: auto;
+}
+#beltStatus {
+  min-width: 5em;
+}
+#hint #beltBuild:not(:disabled) {
+  background: #087657;
+  font-weight: 700;
+}
+#hint:has(#beltBuild) button:disabled {
+  opacity: 0.48;
+}
