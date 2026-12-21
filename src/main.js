@@ -1,3 +1,4 @@
+import { beltPlan, beltPlanError } from "./beltPlan";
 import { developmentPanel } from "./developmentPanel";
 import { capacity } from "./development";
 import { fleetPanel } from "./fleetPanel";
@@ -242,9 +243,81 @@ function dock() {
     (b, k) => (b.onclick = () => choose(tool === k ? -1 : k)),
   );
 }
+let touchBuild = matchMedia("(pointer: coarse)").matches;
+let beltPoints = [],
+  verticalFirst = false;
+const beltDots = [];
+function syncBeltPlan() {
+  const controls = $("#beltBuild");
+  if (!controls) {
+    for (const node of beltDots) node.hidden = true;
+    return;
+  }
+  const route = beltPlan(beltPoints, verticalFirst);
+  const error = beltPlanError(route, s, g.region.land, price[1]);
+  $("#beltStatus").textContent =
+    error ||
+    (!beltPoints.length
+      ? "点起点"
+      : beltPoints.length === 1
+        ? "点终点或拐角"
+        : route.length + " 格 · " + route.length * price[1]);
+  controls.disabled = !beltPoints.length || !!error;
+  $("#beltTurn").disabled = beltPoints.length < 2;
+  $("#beltUndo").disabled = !beltPoints.length;
+  const angles = route?.length ? dirs.map((_, i) => direction(i)) : [];
+  for (const [i, cell] of (route || []).entries()) {
+    if (!beltDots[i]) {
+      const node = document.createElement("span");
+      node.className = "belt-plan-dot";
+      node.textContent = "➜";
+      $("#markers").append(node);
+      beltDots.push(node);
+    }
+    const node = beltDots[i];
+    const [x, y] = view.screen(cell.x, cell.z, 0.3);
+    node.hidden = false;
+    const rotation = angles[route.length === 1 ? dir : cell.d];
+    node.style.transform =
+      "translate(" +
+      x +
+      "px," +
+      y +
+      "px) translate(-50%,-50%) rotate(" +
+      rotation +
+      "rad)";
+    node.dataset.invalid = String(!!error);
+  }
+  for (let i = route?.length || 0; i < beltDots.length; i++)
+    beltDots[i].hidden = true;
+}
+function registerBeltPoint(at) {
+  if (beltPoints.at(-1)?.every((v, i) => v === at[i])) return;
+  const next = [...beltPoints, at];
+  if (!beltPlan(next, verticalFirst)) return toast("路线太长，请分段铺设");
+  beltPoints = next;
+  syncBeltPlan();
+}
+function commitBeltPlan() {
+  if (tool !== 1 || !beltPoints.length) return;
+  const route = beltPlan(beltPoints, verticalFirst);
+  const error = beltPlanError(route, s, g.region.land, price[1]);
+  if (error) return toast(error);
+  if (route.length === 1) route[0].d = dir;
+  for (const { x, z, d } of route) g.build(x, z, 1, d);
+  beltPoints = [];
+  syncBeltPlan();
+  hover = null;
+  refresh();
+  toast("已铺设 " + route.length + " 格运输带");
+}
 function choose(k) {
   if (unlock[k] > s.level) return page("科技");
   dispatch = null;
+  if (k !== tool) {
+    beltPoints = [];
+    verticalFirst = false;
+  }
   tool = k;
   selected = null;
   hover = null;
@@ -261,13 +334,15 @@ function choose(k) {
           "右键旋转　" +
           svg("Mouse") +
           "滚轮缩放"
-      : tips[tool] +
-        (tool < names.length && tool !== 3
-          ? '<button id="turn">' +
-            svg("RotateCw") +
-            ' R <span id="bearing">➜</span></button>'
-          : "") +
-        '<button id="cancel">取消</button>';
+      : tool === 1 && touchBuild
+        ? '<span id="beltStatus" aria-live="polite"></span><button id="beltTurn">换拐向</button><button id="beltUndo">退一步</button><button id="beltBuild">铺带</button><button id="cancel">取消</button>'
+        : tips[tool] +
+          (tool < names.length && tool !== 3
+            ? '<button id="turn">' +
+              svg("RotateCw") +
+              ' R <span id="bearing">➜</span></button>'
+            : "") +
+          '<button id="cancel">取消</button>';
   if ($("#turn"))
     $("#turn").onclick = () => {
       const at = hover;
@@ -276,6 +351,18 @@ function choose(k) {
       hover = at;
     };
   if ($("#cancel")) $("#cancel").onclick = () => choose(-1);
+  if ($("#beltBuild")) {
+    $("#beltBuild").onclick = commitBeltPlan;
+    $("#beltUndo").onclick = () => {
+      beltPoints.pop();
+      syncBeltPlan();
+    };
+    $("#beltTurn").onclick = () => {
+      verticalFirst = !verticalFirst;
+      syncBeltPlan();
+    };
+  }
+  syncBeltPlan();
   labels();
   inspect();
 }
@@ -290,6 +377,8 @@ function replace(state) {
   view.switchIsland(g.region);
   markers();
   dir = 0;
+  beltPoints = [];
+  verticalFirst = false;
   view.home();
   delete $("#inspect").dataset.id;
   $$(".profit").forEach((el) => el.remove());
@@ -808,11 +897,22 @@ function setSpeed(n) {
 $$("[data-speed]").forEach(
   (b) => (b.onclick = () => setSpeed(+b.dataset.speed)),
 );
-function camera(fn) {
-  fn();
+let cameraUIFrame = 0;
+function cameraUI() {
+  cameraUIFrame = 0;
   labels();
-  hover = null;
+  syncBeltPlan();
   $$(".profit").forEach((el) => el.remove());
+}
+function camera(fn, defer = false) {
+  fn();
+  if (defer) {
+    if (!cameraUIFrame) cameraUIFrame = requestAnimationFrame(cameraUI);
+  } else {
+    if (cameraUIFrame) cancelAnimationFrame(cameraUIFrame);
+    cameraUI();
+  }
+  hover = null;
 }
 $$("[data-zone]").forEach(
   (b) => (b.onclick = () => camera(() => view.region(b.dataset.zone))),
@@ -896,12 +996,21 @@ let drag = null;
 const pointers = new Map();
 canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId);
+  if (e.pointerType === "touch" && !touchBuild) {
+    touchBuild = true;
+    if (tool === 1 && !dispatch) choose(tool);
+  }
   pointers.set(e.pointerId, e);
+  if (drag) {
+    drag.pinch = true;
+    return;
+  }
   drag = {
     x: e.clientX,
     y: e.clientY,
     right: e.button !== 0,
-    start: tile(e),
+    touch: e.pointerType === "touch",
+    start: e.pointerType === "touch" ? null : tile(e),
     moved: false,
     pinch: pointers.size > 1,
   };
@@ -918,16 +1027,27 @@ canvas.onpointermove = (e) => {
     const other = [...pointers.values()].find((a) => a !== e);
     const dist = (a) =>
       Math.hypot(other.clientX - a.clientX, other.clientY - a.clientY);
-    if (dist(e) > 2) camera(() => view.zoom(dist(prev) / dist(e)));
+    const current = dist(e),
+      previous = dist(prev);
+    if (current > 2 && previous > 2)
+      camera(
+        () =>
+          view.zoom(
+            previous / current,
+            (other.clientX + e.clientX) / 2,
+            (other.clientY + e.clientY) / 2,
+          ),
+        drag.touch,
+      );
     return;
   }
   if (drag.pinch) return;
   let dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
-  if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+  if (!drag.moved && Math.hypot(dx, dy) < (drag.touch ? 10 : 6)) return;
   drag.moved = true;
   if (drag.right) camera(() => view.spin(-dx * 0.008, dy * 0.007));
-  else if (tool === 1) {
+  else if (tool === 1 && !drag.touch) {
     const end = tile(e);
     if (key(...drag.start) === key(...end)) return;
     let [x, z] = drag.start;
@@ -951,25 +1071,32 @@ canvas.onpointermove = (e) => {
     view.sync(s, true);
     labels();
     hud();
-  } else camera(() => view.move(dx, dy));
+  } else camera(() => view.move(dx, dy), drag.touch);
   drag.x = e.clientX;
   drag.y = e.clientY;
 };
 canvas.onpointerup = (e) => {
-  pointers.delete(e.pointerId);
-  if (!drag || pointers.size) return;
-  if (!drag.moved && !drag.pinch) {
+  if (!pointers.delete(e.pointerId) || !drag || pointers.size) return;
+  if (
+    !drag.moved &&
+    !drag.pinch &&
+    (!drag.touch || Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 10)
+  ) {
     if (drag.right) choose(-1);
+    else if (drag.touch && tool === 1 && !dispatch) registerBeltPoint(tile(e));
     else place(tile(e));
-  } else if (tool === 1) choose(1);
+  } else if (tool === 1 && !drag.touch) choose(1);
   drag = null;
   hover = null;
 };
-canvas.onpointercancel = () => {
-  drag = null;
-  pointers.clear();
+function cancelPointer(e) {
+  if (!pointers.delete(e.pointerId)) return;
+  if (pointers.size && drag) drag.pinch = true;
+  else drag = null;
   hover = null;
-};
+}
+canvas.onpointercancel = cancelPointer;
+canvas.onlostpointercapture = cancelPointer;
 canvas.onpointerleave = () => (hover = null);
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onwheel = (e) => {
