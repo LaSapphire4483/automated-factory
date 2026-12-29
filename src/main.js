@@ -1,4 +1,4 @@
-import { beltPlan, beltPlanError } from "./beltPlan";
+import { beltPlan, beltPlanDetails } from "./beltPlan";
 import { developmentPanel } from "./developmentPanel";
 import { capacity } from "./development";
 import { fleetPanel } from "./fleetPanel";
@@ -254,19 +254,36 @@ function syncBeltPlan() {
     return;
   }
   const route = beltPlan(beltPoints, verticalFirst);
-  const error = beltPlanError(route, s, g.region.land, price[1]);
+  const plan = beltPlanDetails(route, s, g.region.land, price[1]);
+  const { error, tiles, source, target, redirect } = plan;
+  const hasWork = tiles.length > 0 || !!redirect;
+  const costText = tiles.length + " 格 · " + tiles.length * price[1];
   $("#beltStatus").textContent =
     error ||
     (!beltPoints.length
       ? "点起点"
       : beltPoints.length === 1
-        ? "点终点或拐角"
-        : route.length + " 格 · " + route.length * price[1]);
-  controls.disabled = !beltPoints.length || !!error;
+        ? source
+          ? "点终点，连接" + names[source.k]
+          : "点终点或拐角"
+        : (target ? "接入" + names[target.k] + " · " : "") +
+          (redirect ? "改向 · " : "") +
+          (hasWork ? costText : "已连接"));
+  controls.disabled = !hasWork || !!error;
+  controls.textContent = redirect && !tiles.length ? "改向" : "铺带";
   $("#beltTurn").disabled = beltPoints.length < 2;
   $("#beltUndo").disabled = !beltPoints.length;
-  const angles = route?.length ? dirs.map((_, i) => direction(i)) : [];
-  for (const [i, cell] of (route || []).entries()) {
+  // Do not show arrows inside the target device. The adjacent belt's
+  // direction is calculated using the selected target tile.
+  const preview = error
+    ? route || []
+    : (route || []).filter(
+        (cell, i) =>
+          !(i === 0 && source && source.k !== 1) &&
+          !(i === route.length - 1 && target),
+      );
+  const angles = preview.length ? dirs.map((_, i) => direction(i)) : [];
+  for (const [i, cell] of preview.entries()) {
     if (!beltDots[i]) {
       const node = document.createElement("span");
       node.className = "belt-plan-dot";
@@ -277,7 +294,7 @@ function syncBeltPlan() {
     const node = beltDots[i];
     const [x, y] = view.screen(cell.x, cell.z, 0.3);
     node.hidden = false;
-    const rotation = angles[route.length === 1 ? dir : cell.d];
+    const rotation = angles[route.length === 1 ? (source?.d ?? dir) : cell.d];
     node.style.transform =
       "translate(" +
       x +
@@ -288,7 +305,7 @@ function syncBeltPlan() {
       "rad)";
     node.dataset.invalid = String(!!error);
   }
-  for (let i = route?.length || 0; i < beltDots.length; i++)
+  for (let i = preview.length; i < beltDots.length; i++)
     beltDots[i].hidden = true;
 }
 function registerBeltPoint(at) {
@@ -301,15 +318,27 @@ function registerBeltPoint(at) {
 function commitBeltPlan() {
   if (tool !== 1 || !beltPoints.length) return;
   const route = beltPlan(beltPoints, verticalFirst);
-  const error = beltPlanError(route, s, g.region.land, price[1]);
+  const { error, tiles, redirect, target } = beltPlanDetails(
+    route,
+    s,
+    g.region.land,
+    price[1],
+  );
   if (error) return toast(error);
-  if (route.length === 1) route[0].d = dir;
-  for (const { x, z, d } of route) g.build(x, z, 1, d);
+  if (!tiles.length && !redirect) return;
+  if (route.length === 1 && tiles.length) tiles[0].d = dir;
+  for (const { x, z, d } of tiles) g.build(x, z, 1, d);
+  // Keep the existing belt's cargo, counters and identity. Rebuild no
+  // machine and charge nothing for this intentional, confirmed rotation.
+  if (redirect) redirect.machine.d = redirect.d;
   beltPoints = [];
   syncBeltPlan();
   hover = null;
   refresh();
-  toast("已铺设 " + route.length + " 格运输带");
+  toast(
+    (target ? "已接入" + names[target.k] + " · " : "") +
+      (tiles.length ? "已铺设 " + tiles.length + " 格运输带" : "已调整方向"),
+  );
 }
 function choose(k) {
   if (unlock[k] > s.level) return page("科技");
@@ -944,7 +973,7 @@ window.addEventListener("keydown", (e) => {
   if (k === "x") choose(names.length);
   if (/^[1-8]$/.test(k)) choose(+k - 1);
 });
-function tile(e) {
+function tile(e, beltAnchor = false) {
   if (tool === 0) {
     for (const { el, x, z } of marks) {
       if (el.hidden) continue;
@@ -958,7 +987,11 @@ function tile(e) {
         return [x, z];
     }
   }
-  return view.pick(e.clientX, e.clientY, tool === -1 || tool === names.length);
+  return view.pick(
+    e.clientX,
+    e.clientY,
+    beltAnchor || tool === -1 || tool === names.length,
+  );
 }
 function place(at, defer = false) {
   if (dispatch) {
@@ -1083,7 +1116,8 @@ canvas.onpointerup = (e) => {
     (!drag.touch || Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 10)
   ) {
     if (drag.right) choose(-1);
-    else if (drag.touch && tool === 1 && !dispatch) registerBeltPoint(tile(e));
+    else if (drag.touch && tool === 1 && !dispatch)
+      registerBeltPoint(tile(e, true));
     else place(tile(e));
   } else if (tool === 1 && !drag.touch) choose(1);
   drag = null;
